@@ -104,8 +104,9 @@ func TestDeletePrivateKeyPreservesHistory(t *testing.T) {
 	if status, _ := adminRequest("DELETE", "gateway_keys/missing", "", true, true); status != 404 {
 		t.Fatal("unknown key deletion accepted", status)
 	}
-	if status, _ := adminRequest("DELETE", "upstream_keys/k1", "", true, true); status != 404 {
-		t.Fatal("private key deletion affected upstream keys", status)
+	var upstreamActive bool
+	if err := a.DB.QueryRow(ctx, "SELECT deleted_at IS NULL AND enabled FROM upstream_keys WHERE id='k1'").Scan(&upstreamActive); err != nil || !upstreamActive {
+		t.Fatal("private key deletion affected upstream keys", err)
 	}
 	var audits int
 	if err := a.DB.QueryRow(ctx, "SELECT count(*) FROM audit_logs WHERE action='delete' AND resource='gateway_keys' AND resource_id='g1'").Scan(&audits); err != nil || audits != 1 {
