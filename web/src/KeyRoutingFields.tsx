@@ -131,6 +131,13 @@ export function KeyRoutingFields({
         <>
           {!all && (
             <div className="routing-upstream-options">
+              {ids.filter((id) => !upstreams.some((upstream) => upstream.id === id)).map((id) => (
+                <label key={id} className="routing-check">
+                  <input type="checkbox" checked onChange={() => setIDs(ids.filter((selected) => selected !== id))} />
+                  {id}
+                  <small>{t("not_found")}</small>
+                </label>
+              ))}
               {upstreams.map((upstream) => (
                 <label key={upstream.id} className="routing-check">
                   <input

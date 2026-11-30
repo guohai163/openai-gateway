@@ -131,6 +131,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		a.dashboard(w, r)
 		return
 	}
+	if resource == "settings" && len(parts) == 2 && parts[1] == "smtp" {
+		a.smtpAdmin(w, r)
+		return
+	}
 	if resource == "settings" && r.Method == "GET" {
 		proxies := []string{}
 		for _, p := range a.Config.TrustedProxies {
@@ -166,7 +170,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		if resource == "upstream_keys" && parts[2] == "model_catalog" && r.Method == "GET" {
 			var b []byte
-			err := a.DB.QueryRow(r.Context(), "SELECT json_build_object('catalog',model_catalog,'synced_at',model_synced_at) FROM upstream_keys WHERE id=$1", parts[1]).Scan(&b)
+			err := a.DB.QueryRow(r.Context(), "SELECT json_build_object('catalog',model_catalog,'synced_at',model_synced_at) FROM upstream_keys WHERE id=$1 AND deleted_at IS NULL", parts[1]).Scan(&b)
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					writeError(w, 404, "not_found")
@@ -187,6 +191,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	case "upstream_keys", "gateway_keys", "logs", "audit", "models", "cooldowns":
 	default:
 		writeError(w, 404, "not_found")
+		return
+	}
+	if resource == "upstream_keys" && len(parts) == 2 && r.Method == http.MethodDelete {
+		a.deleteUpstreamKey(w, r, parts[1])
 		return
 	}
 	if resource == "gateway_keys" && len(parts) == 2 && r.Method == "DELETE" {
@@ -223,12 +231,12 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
  CROSS JOIN LATERAL (SELECT coalesce(nullif(pricing_snapshot->>'currency',''),'USD') AS currency) c
  WHERE kind='inference' AND created_at>=now()-interval '24 hours' GROUP BY model,currency
 ) SELECT json_build_object(
- 'upstream_keys',(SELECT count(*) FROM upstream_keys),'gateway_keys',(SELECT count(*) FROM gateway_keys WHERE deleted_at IS NULL),
+ 'upstream_keys',(SELECT count(*) FROM upstream_keys WHERE deleted_at IS NULL),'gateway_keys',(SELECT count(*) FROM gateway_keys WHERE deleted_at IS NULL),
  'available_keys',(SELECT count(*) `+upstreamJoins+`WHERE `+available+`),
  'requests_today',(SELECT count(DISTINCT id) FROM request_logs WHERE created_at>=date_trunc('day',now()) AND kind='inference'),
  'input_tokens',(SELECT coalesce(sum(input_tokens),0) FROM request_logs WHERE kind='inference'),
  'output_tokens',(SELECT coalesce(sum(output_tokens),0) FROM request_logs WHERE kind='inference'),
- 'blocked_scopes',(SELECT count(*) FROM upstream_keys WHERE quota_blocked),
+ 'blocked_scopes',(SELECT count(*) FROM upstream_keys WHERE quota_blocked AND deleted_at IS NULL),
  'hourly',coalesce((SELECT json_agg(row_to_json(bucket) ORDER BY bucket.hour) FROM (
    SELECT h AS hour,count(l.id)::bigint AS requests,
      coalesce(sum(l.input_tokens),0)::bigint AS input_tokens,
@@ -257,10 +265,10 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 }
 func (a *App) adminList(w http.ResponseWriter, r *http.Request, resource string) {
 	queries := map[string]string{
-		"upstream_keys": `SELECT k.id,k.platform,k.name,k.probe_model,k.enabled,k.invalid,k.quota_blocked,k.last_error,k.model_synced_at,k.model_sync_error,k.next_probe_at,k.probe_failures,k.created_at,(SELECT coalesce(json_agg(model ORDER BY model),'[]') FROM models WHERE upstream_key_id=k.id) AS models FROM upstream_keys k ORDER BY k.created_at DESC`,
+		"upstream_keys": `SELECT k.id,k.platform,k.name,k.probe_model,k.enabled,k.invalid,k.quota_blocked,k.last_error,k.model_synced_at,k.model_sync_error,k.next_probe_at,k.probe_failures,k.created_at,(SELECT coalesce(json_agg(model ORDER BY model),'[]') FROM models WHERE upstream_key_id=k.id) AS models FROM upstream_keys k WHERE k.deleted_at IS NULL ORDER BY k.created_at DESC`,
 		"gateway_keys":  `SELECT id,name,prefix,enabled,models,ARRAY(SELECT x::text FROM unnest(cidrs) x) AS cidrs,expires_at,created_at,secret IS NOT NULL AS can_reveal FROM gateway_keys WHERE deleted_at IS NULL ORDER BY created_at DESC`,
 		"audit":         `SELECT * FROM audit_logs ORDER BY created_at DESC`,
-		"models":        `SELECT DISTINCT model FROM models ORDER BY model`,
+		"models":        `SELECT DISTINCT model FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id WHERE k.deleted_at IS NULL ORDER BY model`,
 		"cooldowns":     `SELECT * FROM cooldowns WHERE until_at>now() ORDER BY until_at DESC`,
 	}
 	q, ok := queries[resource]
@@ -388,7 +396,7 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 		} else {
 			if in.Platform != "" {
 				var platform string
-				if err := a.DB.QueryRow(ctx, "SELECT platform FROM upstream_keys WHERE id=$1", id).Scan(&platform); err != nil {
+				if err := a.DB.QueryRow(ctx, "SELECT platform FROM upstream_keys WHERE id=$1 AND deleted_at IS NULL", id).Scan(&platform); err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {
 						writeError(w, 404, "not_found")
 					} else {
@@ -401,7 +409,7 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 					return
 				}
 			}
-			tag, e = a.DB.Exec(ctx, "UPDATE upstream_keys SET name=coalesce(nullif($2,''),name),enabled=coalesce($3,enabled),probe_model=coalesce($4,probe_model),proxy_id=CASE WHEN $5::text IS NULL THEN proxy_id ELSE nullif($5,'') END,note=coalesce($6,note),billing_cycle_day=coalesce($7,billing_cycle_day) WHERE id=$1", id, name, in.Enabled, in.ProbeModel, in.ProxyID, in.Note, in.BillingCycleDay)
+			tag, e = a.DB.Exec(ctx, "UPDATE upstream_keys SET name=coalesce(nullif($2,''),name),enabled=coalesce($3,enabled),invalid=CASE WHEN $3 IS TRUE AND NOT enabled THEN false ELSE invalid END,quota_blocked=CASE WHEN $3 IS TRUE AND NOT enabled THEN false ELSE quota_blocked END,last_error=CASE WHEN $3 IS TRUE AND NOT enabled THEN '' ELSE last_error END,probe_model=coalesce($4,probe_model),proxy_id=CASE WHEN $5::text IS NULL THEN proxy_id ELSE nullif($5,'') END,note=coalesce($6,note),billing_cycle_day=coalesce($7,billing_cycle_day) WHERE id=$1 AND deleted_at IS NULL", id, name, in.Enabled, in.ProbeModel, in.ProxyID, in.Note, in.BillingCycleDay)
 		}
 	case "gateway_keys":
 		if ordinary(r) && (in.StoreInput != nil || in.StoreOutput != nil || in.RoutingMode != nil || in.UpstreamKeyIDs != nil || in.PromptCacheMode != nil || in.PromptCacheTTL != nil || in.SpendLimits != nil || len(in.MaxConcurrentRequests) != 0) {
@@ -480,7 +488,7 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 			if err := a.DB.QueryRow(ctx, `SELECT NOT EXISTS(
  SELECT 1 FROM unnest($1::text[]) AS chosen(model)
  WHERE chosen.model<>'*'
- AND NOT EXISTS(SELECT 1 FROM models m WHERE m.model=chosen.model)
+ AND NOT EXISTS(SELECT 1 FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id WHERE k.deleted_at IS NULL AND m.model=chosen.model)
  AND NOT EXISTS(SELECT 1 FROM gateway_keys g WHERE g.id=$2 AND chosen.model=ANY(g.models))
 )`, selected, id).Scan(&supported); err != nil {
 				adminDBError(w, err)
@@ -559,7 +567,7 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 		}
 		if in.UpstreamKeyIDs != nil && len(ids) > 0 {
 			var count, families int
-			if e = keyTx.QueryRow(ctx, "SELECT count(*),count(DISTINCT (platform='gemini')) FROM upstream_keys WHERE id=ANY($1::text[])", ids).Scan(&count, &families); e != nil {
+			if e = keyTx.QueryRow(ctx, "SELECT count(*),count(DISTINCT (platform='gemini')) FROM upstream_keys WHERE deleted_at IS NULL AND id=ANY($1::text[])", ids).Scan(&count, &families); e != nil {
 				adminDBError(w, e)
 				return
 			}
@@ -667,7 +675,7 @@ func (a *App) adminAction(w http.ResponseWriter, r *http.Request, resource, id, 
 			writeError(w, 404, "not_found")
 			return
 		}
-		_, e = a.DB.Exec(r.Context(), "UPDATE upstream_keys SET invalid=false,last_error='' WHERE id=$1", id)
+		_, e = a.DB.Exec(r.Context(), "UPDATE upstream_keys SET invalid=false,last_error='' WHERE id=$1 AND deleted_at IS NULL", id)
 	default:
 		writeError(w, 404, "not_found")
 		return
@@ -675,6 +683,25 @@ func (a *App) adminAction(w http.ResponseWriter, r *http.Request, resource, id, 
 	a.audit(r.Context(), action, resource, id)
 	if e != nil {
 		writeError(w, 502, "upstream_operation_failed")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func (a *App) deleteUpstreamKey(w http.ResponseWriter, r *http.Request, id string) {
+	ctx := r.Context()
+	tag, err := a.DB.Exec(ctx, `WITH deleted AS (
+ UPDATE upstream_keys SET enabled=false,deleted_at=now(),proxy_id=NULL
+ WHERE id=$1 AND deleted_at IS NULL RETURNING id
+)
+INSERT INTO audit_logs(id,action,resource,resource_id,actor_id)
+SELECT $2,'delete','upstream_keys',id,$3 FROM deleted`, id, newID(), actorID(ctx))
+	if err != nil {
+		adminDBError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeError(w, 404, "not_found")
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})

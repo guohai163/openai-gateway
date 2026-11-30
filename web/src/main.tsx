@@ -49,6 +49,7 @@ import {
 } from "./LogFilters";
 import { SpendingDetails } from "./SpendingDetails";
 import { StorageSettings } from "./StorageSettings";
+import { SMTPSettings } from "./SMTPSettings";
 import { BackupSettings } from "./BackupSettings";
 import { OverviewAnalytics } from "./OverviewAnalytics";
 import { LoginForm } from "./LoginForm";
@@ -149,7 +150,7 @@ function App() {
     [settings, setSettings] = useState<Row>({});
   const [identity, setIdentity] = useState<Row>({});
   const isAdmin = identity.role === "admin";
-  const [settingsSection, setSettingsSection] = useState<"deployment" | "backup" | "storage">("deployment");
+  const [settingsSection, setSettingsSection] = useState<"deployment" | "backup" | "storage" | "smtp">("deployment");
   const activeSettingsSection = (!isAdmin && settingsSection !== "deployment") || (settingsSection === "storage" && !settings.storage) ? "deployment" : settingsSection;
   const [models, setModels] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false),
@@ -366,14 +367,14 @@ function App() {
       setBusy(false);
     }
   }
-  async function deletePrivateKey() {
+  async function deleteAccountOrKey() {
     if (!deleteTarget) return;
     setBusy(true);
     setError("");
     try {
-      await api(`gateway_keys/${deleteTarget.id}`, { method: "DELETE" });
+      await api(`${page}/${deleteTarget.id}`, { method: "DELETE" });
       setDeleteTarget(null);
-      setNotice("keyDeleted");
+      setNotice(page === "upstream_keys" ? "successful" : "keyDeleted");
       await load();
     } catch (error) {
       fail(error);
@@ -1011,13 +1012,14 @@ function App() {
               <nav className="settings-tabs" aria-label={t("settingsSections")}>
                 {([
                   ["deployment", "settingsDeployment"],
-                  ...(isAdmin ? [["backup", "settingsBackup"]] : []),
+                  ...(isAdmin ? [["backup", "settingsBackup"], ["smtp", "smtpSettings"]] : []),
                   ...(isAdmin && settings.storage ? [["storage", "settingsStorage"]] : []),
-                ] as ["deployment" | "backup" | "storage", string][]).map(([section, label]) => (
+                ] as ["deployment" | "backup" | "storage" | "smtp", string][]).map(([section, label]) => (
                   <button key={section} type="button" aria-pressed={activeSettingsSection === section} onClick={() => setSettingsSection(section)}>{t(label)}</button>
                 ))}
               </nav>
               {isAdmin && <div hidden={activeSettingsSection !== "backup"}><BackupSettings api={api} download={downloadSiteBackup} t={t} onUnauthorized={signOut} /></div>}
+              {isAdmin && activeSettingsSection === "smtp" && <SMTPSettings api={api} t={t} />}
               <div hidden={activeSettingsSection !== "deployment"}>
               <section className="panel">
                 <div className="panel-heading">
@@ -1146,6 +1148,9 @@ function App() {
                                       >
                                         {t("keyAndUsage")}
                                       </button>
+                                    </>
+                                  )}
+                                  {(page === "upstream_keys" || page === "gateway_keys") && (
                                       <button
                                         type="button"
                                         className="danger-link"
@@ -1157,7 +1162,6 @@ function App() {
                                       >
                                         {t("delete")}
                                       </button>
-                                    </>
                                   )}
                                   {page === "upstream_keys" && (
                                     <>
@@ -1533,7 +1537,7 @@ function App() {
             aria-describedby="delete-key-description"
           >
             <div className="modal-heading">
-              <h2 id="delete-key-title">{t("deletePrivateKey")}</h2>
+              <h2 id="delete-key-title">{t(page === "upstream_keys" ? "deleteUpstreamAccount" : "deletePrivateKey")}</h2>
               <button
                 type="button"
                 aria-label={t("close")}
@@ -1545,8 +1549,8 @@ function App() {
             </div>
             <div className="delete-key-body">
               <strong>{deleteTarget.name}</strong>
-              <code>{deleteTarget.prefix}…</code>
-              <p id="delete-key-description">{t("deleteKeyHint")}</p>
+              {deleteTarget.prefix && <code>{deleteTarget.prefix}…</code>}
+              <p id="delete-key-description">{t(page === "upstream_keys" ? "deleteUpstreamHint" : "deleteKeyHint")}</p>
               {alert}
             </div>
             <div className="modal-footer">
@@ -1562,9 +1566,9 @@ function App() {
                 type="button"
                 className="danger-button"
                 disabled={busy}
-                onClick={() => void deletePrivateKey()}
+                onClick={() => void deleteAccountOrKey()}
               >
-                {t(busy ? "loading" : "confirmDeleteKey")}
+                {t(busy ? "loading" : page === "upstream_keys" ? "delete" : "confirmDeleteKey")}
               </button>
             </div>
           </section>

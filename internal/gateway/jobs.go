@@ -19,7 +19,7 @@ func (a *App) refreshModels(ctx context.Context, id string) (result error) {
 		}
 	}()
 	var u Upstream
-	e := a.DB.QueryRow(ctx, selectUpstream+"WHERE k.id=$1", id).Scan(&u.ID, &u.Secret, &u.ProbeModel, &u.Platform, &u.ProxyID)
+	e := a.DB.QueryRow(ctx, selectUpstream+"WHERE k.id=$1 AND k.deleted_at IS NULL", id).Scan(&u.ID, &u.Secret, &u.ProbeModel, &u.Platform, &u.ProxyID)
 	if e != nil {
 		return e
 	}
@@ -60,7 +60,7 @@ func (a *App) refreshModels(ctx context.Context, id string) (result error) {
 	if _, e = tx.Exec(ctx, "UPDATE upstream_keys SET model_synced_at=now(),model_sync_error='',model_catalog=$2 WHERE id=$1", id, json.RawMessage(catalog)); e != nil {
 		return e
 	}
-	if _, e = tx.Exec(ctx, `INSERT INTO model_pricing(platform,model,currency) SELECT k.platform,CASE WHEN k.platform='gemini' THEN regexp_replace(m.model, '^models/', '') ELSE m.model END,CASE WHEN k.platform='bailian' THEN 'CNY' ELSE 'USD' END FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id WHERE k.id=$1 ON CONFLICT(platform,model) DO NOTHING`, id); e != nil {
+	if _, e = tx.Exec(ctx, `INSERT INTO model_pricing(platform,model,currency) SELECT k.platform,CASE WHEN k.platform='gemini' THEN regexp_replace(m.model, '^models/', '') ELSE m.model END,CASE WHEN k.platform='bailian' THEN 'CNY' ELSE 'USD' END FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id WHERE k.id=$1 AND k.deleted_at IS NULL ON CONFLICT(platform,model) DO NOTHING`, id); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)
@@ -79,7 +79,7 @@ func probeDelay(failures int) time.Duration {
 func (a *App) probe(ctx context.Context, id string) (result error) {
 	var blocked, enabled bool
 	var failures int
-	if e := a.DB.QueryRow(ctx, "SELECT quota_blocked,enabled,probe_failures FROM upstream_keys WHERE id=$1", id).Scan(&blocked, &enabled, &failures); e != nil {
+	if e := a.DB.QueryRow(ctx, "SELECT quota_blocked,enabled,probe_failures FROM upstream_keys WHERE id=$1 AND deleted_at IS NULL", id).Scan(&blocked, &enabled, &failures); e != nil {
 		return e
 	}
 	if !blocked || !enabled {
@@ -94,7 +94,7 @@ func (a *App) probe(ctx context.Context, id string) (result error) {
  AND EXISTS(SELECT 1 FROM models m WHERE m.upstream_key_id=k.id AND m.model=k.probe_model)
  AND NOT EXISTS(SELECT 1 FROM cooldowns c WHERE c.scope='key' AND c.scope_id=k.id AND c.until_at>now() AND c.model IN ('*',k.probe_model))`
 	var u Upstream
-	if e := a.DB.QueryRow(ctx, selectUpstream+"WHERE "+where, id).Scan(&u.ID, &u.Secret, &u.ProbeModel, &u.Platform, &u.ProxyID); e != nil {
+	if e := a.DB.QueryRow(ctx, selectUpstream+"WHERE k.deleted_at IS NULL AND "+where, id).Scan(&u.ID, &u.Secret, &u.ProbeModel, &u.Platform, &u.ProxyID); e != nil {
 		return e
 	}
 
@@ -152,6 +152,7 @@ func (a *App) RunJobs(ctx context.Context) {
 	go a.runOAuthJobs(ctx)
 	go a.runBackupJobs(ctx)
 	go a.runArchiveMigrationJobs(ctx)
+	go a.runAlertDelivery(ctx)
 	a.runCycle(ctx)
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -191,8 +192,8 @@ func (a *App) runCycle(ctx context.Context) {
 			cancel()
 		}
 	}
-	runIDs(`SELECT id FROM upstream_keys WHERE enabled AND NOT invalid AND (model_sync_attempted_at IS NULL OR model_sync_attempted_at<now()-interval '10 minutes')`, a.refreshModels)
-	runIDs(`SELECT id FROM upstream_keys WHERE enabled AND NOT invalid AND quota_blocked AND next_probe_at<=now()`, a.probe)
+	runIDs(`SELECT id FROM upstream_keys WHERE deleted_at IS NULL AND enabled AND NOT invalid AND (model_sync_attempted_at IS NULL OR model_sync_attempted_at<now()-interval '10 minutes')`, a.refreshModels)
+	runIDs(`SELECT id FROM upstream_keys WHERE deleted_at IS NULL AND enabled AND NOT invalid AND quota_blocked AND next_probe_at<=now()`, a.probe)
 
 	_, _ = a.DB.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now(); DELETE FROM login_challenges WHERE expires_at<now(); DELETE FROM cooldowns WHERE until_at<now()")
 }

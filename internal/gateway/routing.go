@@ -18,7 +18,7 @@ type Upstream struct {
 
 const upstreamJoins = `FROM upstream_keys k `
 const selectUpstream = `SELECT k.id,k.secret,k.probe_model,k.platform,coalesce(k.proxy_id,'') ` + upstreamJoins
-const available = `k.enabled AND NOT k.invalid AND NOT k.quota_blocked AND k.model_synced_at IS NOT NULL`
+const available = `k.deleted_at IS NULL AND k.enabled AND NOT k.invalid AND NOT k.quota_blocked AND k.model_synced_at IS NOT NULL`
 
 // Bailian exposes OpenAI-compatible inference under compatible-mode/v1 while
 // its account-scoped model discovery endpoint lives under /api/v1. The
@@ -155,12 +155,21 @@ type upstreamError struct {
 		Type    string `json:"type"`
 		Param   string `json:"param"`
 		Message string `json:"message"`
+		Details []struct {
+			Reason string `json:"reason"`
+		} `json:"details"`
 	} `json:"error"`
 }
 
 func errorCode(b []byte) string {
 	var v upstreamError
 	_ = json.Unmarshal(b, &v)
+	for _, detail := range v.Error.Details {
+		switch detail.Reason {
+		case "API_KEY_EXPIRED", "API_KEY_INVALID", "API_KEY_NOT_FOUND":
+			return "invalid_api_key"
+		}
+	}
 	if v.Error.Code != "" {
 		return v.Error.Code
 	}
@@ -193,24 +202,24 @@ func (a *App) classify(ctx context.Context, u Upstream, status int, code string,
 	// and compatible endpoints to the gateway's shared state transitions.
 	if u.Platform == "bailian" {
 		switch strings.ToLower(code) {
-		case "invalidapikey", "invalid_api_key":
+		case "invalidapikey", "invalid_api_key", "apikeyexpired", "invalidapikey.expired":
 			code = "invalid_api_key"
 		case "throttling.ratequota", "throttling.allocationquota", "limit_requests", "resourceexhausted":
 			code = "rate_limit_exceeded"
 		case "modelnotfound":
 			code = "model_not_found"
-		case "arrearage", "accountoverdue":
+		case "arrearage", "accountoverdue", "arrearage.accessdenied":
 			code = "insufficient_quota"
 		}
 	}
+	if status == http.StatusUnauthorized {
+		return a.disableUpstream(ctx, u.ID, "invalid_authentication", false)
+	}
 	switch code {
-	case "credit_balance_exhausted", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "project_spend_limit_exceeded", "insufficient_quota":
-		// Without organization ownership, only the key that received the error is blocked.
-		_, e := a.DB.Exec(ctx, "UPDATE upstream_keys SET quota_blocked=true,last_error=$2,next_probe_at=COALESCE(next_probe_at,now()+interval '5 minutes') WHERE id=$1", u.ID, code)
-		return e == nil
-	case "invalid_api_key", "invalid_authentication", "account_deactivated", "organization_deactivated", "account_suspended", "organization_suspended":
-		_, e := a.DB.Exec(ctx, "UPDATE upstream_keys SET invalid=true,last_error=$2 WHERE id=$1", u.ID, code)
-		return e == nil
+	case "credit_balance_exhausted", "billing_hard_limit_reached", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "project_spend_limit_exceeded", "insufficient_quota":
+		return a.disableUpstream(ctx, u.ID, code, true)
+	case "invalid_api_key", "expired_api_key", "api_key_expired", "invalid_authentication", "account_deactivated", "organization_deactivated", "account_suspended", "organization_suspended":
+		return a.disableUpstream(ctx, u.ID, code, false)
 	case "rate_limit_exceeded", "slow_down", "rate_limit_error":
 		_, e := a.DB.Exec(ctx, `INSERT INTO cooldowns VALUES('key',$1,$2,$3) ON CONFLICT(scope,scope_id,model) DO UPDATE SET until_at=GREATEST(cooldowns.until_at,EXCLUDED.until_at)`, u.ID, u.Model, time.Now().Add(retryAfter(h.Get("Retry-After"))))
 		return e == nil

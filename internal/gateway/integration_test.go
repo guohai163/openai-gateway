@@ -297,6 +297,13 @@ func TestQuotaScopesProbeAndCooldown(t *testing.T) {
 	}))
 	defer up.Close()
 	a.Config.UpstreamURL = up.URL
+	if e = a.probe(ctx, u.ID); e == nil || calls.Load() != 0 {
+		t.Fatal("disabled upstream was probed")
+	}
+	// Model a previously blocked account to exercise legacy probe recovery.
+	if _, e = a.DB.Exec(ctx, "UPDATE upstream_keys SET enabled=true WHERE id=$1", u.ID); e != nil {
+		t.Fatal(e)
+	}
 	if e = a.probe(ctx, u.ID); e != nil {
 		t.Fatal(e)
 	}
@@ -542,15 +549,16 @@ func TestProbeBackoffAndInvalidCredentials(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !healthy.Load() {
 			w.WriteHeader(429)
-			fmt.Fprint(w, `{"error":{"code":"credit_balance_exhausted"}}`)
+			fmt.Fprint(w, `{"error":{"code":"rate_limit_exceeded"}}`)
 			return
 		}
 		fmt.Fprint(w, `{"id":"probe-ok","status":"completed"}`)
 	}))
 	defer up.Close()
 	a.Config.UpstreamURL = up.URL
-	a.classify(ctx, u, 429, "credit_balance_exhausted", http.Header{})
-	a.classify(ctx, u, 429, "project_spend_limit_exceeded", http.Header{})
+	if _, err := a.DB.Exec(ctx, "UPDATE upstream_keys SET quota_blocked=true WHERE id=$1", u.ID); err != nil {
+		t.Fatal(err)
+	}
 	if e := a.probe(ctx, u.ID); e == nil {
 		t.Fatal("failed probe accepted")
 	}
@@ -559,6 +567,9 @@ func TestProbeBackoffAndInvalidCredentials(t *testing.T) {
 	_ = a.DB.QueryRow(ctx, "SELECT probe_failures,next_probe_at FROM upstream_keys WHERE id=$1", u.ID).Scan(&failures, &next)
 	if failures != 1 || time.Until(next) < 9*time.Minute {
 		t.Fatal("probe backoff not persisted")
+	}
+	if _, err := a.DB.Exec(ctx, "DELETE FROM cooldowns WHERE scope_id=$1", u.ID); err != nil {
+		t.Fatal(err)
 	}
 	healthy.Store(true)
 	if e := a.probe(ctx, u.ID); e != nil {
@@ -569,7 +580,16 @@ func TestProbeBackoffAndInvalidCredentials(t *testing.T) {
 	if blocked {
 		t.Fatal("successful probe did not clear quota block")
 	}
+	a.classify(ctx, u, 429, "credit_balance_exhausted", http.Header{})
 	a.classify(ctx, u, 401, "invalid_api_key", http.Header{})
+	var enabled bool
+	var alerts int
+	if err := a.DB.QueryRow(ctx, "SELECT enabled FROM upstream_keys WHERE id=$1", u.ID).Scan(&enabled); err != nil || enabled {
+		t.Fatalf("upstream still enabled: %v", err)
+	}
+	if err := a.DB.QueryRow(ctx, "SELECT count(*) FROM upstream_alerts").Scan(&alerts); err != nil || alerts != 1 {
+		t.Fatalf("expected one alert, got %d: %v", alerts, err)
+	}
 	list, _ := a.candidates(ctx, "test-model", "")
 	for _, k := range list {
 		if k.ID == u.ID {
