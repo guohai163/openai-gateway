@@ -88,52 +88,87 @@ func (a *App) disableUpstream(ctx context.Context, id, reason string, quota bool
 	return err == nil
 }
 
-func sendUpstreamAlert(ctx context.Context, s smtpSettings, password, body string) error {
+func (a *App) testSMTP(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	var s smtpSettings
+	var blob []byte
+	err := a.DB.QueryRow(ctx, "SELECT host,port,implicit_tls,username,password,sender,recipient FROM smtp_settings").Scan(
+		&s.Host, &s.Port, &s.ImplicitTLS, &s.Username, &blob, &s.Sender, &s.Recipient)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, 400, "smtp_not_configured")
+		return
+	}
+	if err != nil {
+		adminDBError(w, err)
+		return
+	}
+	var password string
+	if len(blob) > 0 {
+		password, err = openSecret(a.Config.MasterKey, blob)
+		if err != nil {
+			writeError(w, 500, "smtp_credentials_unavailable")
+			return
+		}
+	}
+	err = sendSMTP(ctx, s, password, "Gateway SMTP test", "This test email was sent from the gateway's email alert settings.\r\n")
+	if err != nil {
+		writeError(w, 502, err.Error())
+		return
+	}
+	a.audit(ctx, "test", "smtp_settings", "smtp")
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+func sendSMTP(ctx context.Context, s smtpSettings, password, subject, body string) error {
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
 	config := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	dialer := net.Dialer{}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return err
+		return errors.New("smtp_connection_failed")
 	}
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
 	if err = conn.SetDeadline(deadline); err != nil {
-		return err
+		return errors.New("smtp_connection_failed")
 	}
 	if s.ImplicitTLS {
 		conn = tls.Client(conn, config)
 	}
 	client, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
-		return err
+		return errors.New("smtp_connection_failed")
 	}
 	defer client.Close()
 	if !s.ImplicitTLS {
 		if err = client.StartTLS(config); err != nil {
-			return err
+			return errors.New("smtp_tls_failed")
 		}
 	}
 	if s.Username != "" {
 		if err = client.Auth(smtp.PlainAuth("", s.Username, password, s.Host)); err != nil {
-			return err
+			return errors.New("smtp_auth_failed")
 		}
 	}
 	if err = client.Mail(s.Sender); err != nil {
-		return err
+		return errors.New("smtp_sender_rejected")
 	}
 	if err = client.Rcpt(s.Recipient); err != nil {
-		return err
+		return errors.New("smtp_recipient_rejected")
 	}
 	out, err := client.Data()
 	if err != nil {
-		return err
+		return errors.New("smtp_delivery_failed")
 	}
-	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nSubject: Gateway upstream account disabled\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s", s.Sender, s.Recipient, body)
+	_, err = fmt.Fprintf(out, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s", s.Sender, s.Recipient, subject, body)
 	if err != nil {
-		return err
+		return errors.New("smtp_delivery_failed")
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		return errors.New("smtp_delivery_failed")
+	}
+	return nil
 }
 
 func (a *App) runAlertDelivery(ctx context.Context) {
@@ -179,7 +214,7 @@ func (a *App) deliverUpstreamAlert(ctx context.Context) error {
 	}
 	if err == nil {
 		sendCtx, sendCancel := context.WithTimeout(ctx, 8*time.Second)
-		err = sendUpstreamAlert(sendCtx, s, password, fmt.Sprintf("Account: %s\r\nPlatform: %s\r\nReason: %s\r\nTime: %s\r\n", name, platform, reason, created.UTC().Format(time.RFC3339)))
+		err = sendSMTP(sendCtx, s, password, "Gateway upstream account disabled", fmt.Sprintf("Account: %s\r\nPlatform: %s\r\nReason: %s\r\nTime: %s\r\n", name, platform, reason, created.UTC().Format(time.RFC3339)))
 		sendCancel()
 	}
 	if err != nil {

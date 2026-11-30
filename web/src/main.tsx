@@ -143,6 +143,7 @@ function App() {
     } catch {}
     return () => media.removeEventListener("change", update);
   }, [themePreference]);
+  const [gatewayVersion, setGatewayVersion] = useState("");
   const [session, setSession] = useState<string | null | undefined>(),
     [page, setPage] = useState<Page>("overview"),
     [data, setData] = useState<Row[]>([]),
@@ -230,6 +231,7 @@ function App() {
     clearAccountData();
     setIdentity(v.user);
     setSession(v.username);
+    setGatewayVersion(typeof v.version === "string" ? v.version : "");
     setPage(v.user.role === "admin" ? "overview" : "gateway_keys");
     if (announce) authChannel.current?.postMessage("changed");
   }
@@ -792,6 +794,7 @@ function App() {
           <div className="health">
             <i />
             {t("health")}
+            {gatewayVersion && <span className="health-version">v{gatewayVersion}</span>}
           </div>
           <div className="profile">
             <div className="avatar">{session[0].toUpperCase()}</div>

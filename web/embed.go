@@ -2,6 +2,7 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
 	"io/fs"
 )
 
@@ -14,4 +15,17 @@ func Assets() fs.FS {
 		panic(err)
 	}
 	return f
+}
+
+//go:embed package.json
+var packageJSON []byte
+
+func Version() string {
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(packageJSON, &manifest); err != nil {
+		panic(err)
+	}
+	return manifest.Version
 }

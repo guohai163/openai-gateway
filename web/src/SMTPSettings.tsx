@@ -6,11 +6,25 @@ export function SMTPSettings({ api, t }: {
 }) {
   const [settings, setSettings] = useState<Record<string, any> | null>(null);
   const [message, setMessage] = useState("");
+  const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api("settings/smtp").then(setSettings).catch((error) => setMessage(error.message));
   }, [api]);
+
+  async function sendTest() {
+    setTesting(true);
+    setMessage("");
+    try {
+      await api("settings/smtp/test", { method: "POST" });
+      setMessage("smtp_test_accepted");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "unexpected_error");
+    } finally {
+      setTesting(false);
+    }
+  }
 
   return (
     <section className="panel">
@@ -47,7 +61,13 @@ export function SMTPSettings({ api, t }: {
           <label>{t("password")}<input name="password" type="password" autoComplete="new-password" placeholder={settings.has_password ? "••••••••" : undefined} /></label>
           <label>{t("smtpSender")}<input name="sender" type="email" required defaultValue={settings.sender} /></label>
           <label>{t("smtpRecipient")}<input name="recipient" type="email" required defaultValue={settings.recipient} /></label>
-          <button disabled={busy}>{t("save")}</button>
+          <div className="row-actions">
+            <button disabled={busy || testing}>{t("save")}</button>
+            <button type="button" className="secondary" disabled={busy || testing || !settings.host} onClick={() => void sendTest()}>
+              {t(testing ? "loading" : "smtpSendTest")}
+            </button>
+          </div>
+          <small>{t("smtpTestSavedSettings")}</small>
         </form>
       )}
       {message && <p role="status">{t(message)}</p>}

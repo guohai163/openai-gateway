@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guohai163/openai-gateway/web"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -212,7 +213,7 @@ func (a *App) completeMFA(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "openai_session", Value: token, Path: "/admin/api", HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, Expires: until})
 	http.SetCookie(w, &http.Cookie{Name: "openai_challenge", Value: "", Path: "/admin/api", HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	a.audit(context.WithValue(r.Context(), actorContext{}, me), "login", "users", id)
-	writeJSON(w, 200, map[string]any{"csrf": sessionCSRF, "username": me.Email, "user": me})
+	writeJSON(w, 200, map[string]any{"csrf": sessionCSRF, "username": me.Email, "version": web.Version(), "user": me})
 }
 func (a *App) adminAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

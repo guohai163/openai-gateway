@@ -309,6 +309,10 @@ small {
   color: var(--muted);
   padding: 14px 12px;
 }
+.health-version {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
 .health i,
 .badge i {
   width: 5px;

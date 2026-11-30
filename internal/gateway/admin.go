@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guohai163/openai-gateway/web"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -109,7 +110,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	if resource == "session" && r.Method == "GET" {
 		me := actor(r)
-		result := map[string]any{"username": me.Email, "user": me, "csrf": w.Header().Get("X-CSRF-Token")}
+		result := map[string]any{"username": me.Email, "version": web.Version(), "user": me, "csrf": w.Header().Get("X-CSRF-Token")}
 		if me.Role == "admin" {
 			result["storage_enabled"] = a.Storage != nil
 		}
@@ -129,6 +130,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	if resource == "dashboard" && r.Method == "GET" {
 		a.dashboard(w, r)
+		return
+	}
+	if resource == "settings" && len(parts) == 3 && parts[1] == "smtp" && parts[2] == "test" && r.Method == http.MethodPost {
+		a.testSMTP(w, r)
 		return
 	}
 	if resource == "settings" && len(parts) == 2 && parts[1] == "smtp" {
