@@ -56,6 +56,7 @@ chmod 600 .env
 
 检查 .env 中的 GATEWAY_IMAGE（应包含备份功能且不旧于备份源）、TRUSTED_PROXIES、
 COOKIE_SECURE、BIND_ADDRESS 和 S3 设置是否适合新服务器。MASTER_KEY 必须保留恢复值。
+检查 ADMIN_PATH_PREFIX。旧备份缺少该项时，用 `openssl rand -hex 16` 生成值并写入 .env，以启用管理后台。
 POSTGRES_USER/POSTGRES_DB 默认为 openai，数据库密码已重新随机生成，用于新数据库初始化。
 ADMIN_PASSWORD 也重新随机生成，但恢复后实际登录密码和 TOTP 沿用原数据库账户。
 不要在已有 PostgreSQL 数据卷上直接替换数据库密码。
@@ -80,7 +81,7 @@ docker compose ps
 curl --fail http://127.0.0.1:8080/healthz
 ```
 
-恢复成功后，使用原管理员账号、密码和 TOTP 登录。检查私有密钥、代理配置、模型列表和历史记录。
+恢复成功后，访问 `https://你的域名/<ADMIN_PATH_PREFIX>/`，使用原管理员账号、密码和 TOTP 登录。检查私有密钥、代理配置、模型列表和历史记录。
 如果源数据库使用自定义 schema/search_path，目标 DATABASE_URL 也须配置相同的 search_path。
 确认反向代理与域名证书、可信代理 IP、上游允许 IP 和代理出口符合新服务器环境，再切换流量。
 

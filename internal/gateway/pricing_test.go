@@ -280,7 +280,7 @@ func TestModelDiscoveryCreatesUnpricedRowsAndProjectsRemoved(t *testing.T) {
 	cookie := authenticated.cookie
 	var resp *http.Response
 	var e error
-	req, _ := http.NewRequest("GET", srv.URL+"/admin/api/projects", nil)
+	req, _ := http.NewRequest("GET", srv.URL+testAdminAPIPath+"/projects", nil)
 	req.AddCookie(cookie)
 	resp, e = http.DefaultClient.Do(req)
 	if e != nil {

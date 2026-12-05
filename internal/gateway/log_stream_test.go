@@ -122,13 +122,13 @@ func TestRequestLogListenerReconnect(t *testing.T) {
 
 func TestRequestLogSSEAuthenticationAndRevocation(t *testing.T) {
 	a, srv := testApp(t)
-	if status, _ := request(t, srv.URL, "GET", "/admin/api/logs/stream", "", ""); status != http.StatusUnauthorized {
+	if status, _ := request(t, srv.URL, "GET", testAdminAPIPath+"/logs/stream", "", ""); status != http.StatusUnauthorized {
 		t.Fatal("unauthenticated stream accepted", status)
 	}
 	session := fixtureSession(t, a, srv.URL, "bootstrap")
 	ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/admin/api/logs/stream", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+testAdminAPIPath+"/logs/stream", nil)
 	req.AddCookie(session.cookie)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

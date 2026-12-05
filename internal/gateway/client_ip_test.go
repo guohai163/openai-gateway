@@ -56,9 +56,9 @@ func TestClientIPAllowlistSuggestion(t *testing.T) {
 }
 
 func TestClientIPMetadataRequiresAdminSession(t *testing.T) {
-	a := &App{}
+	a := &App{Config: Config{AdminPathPrefix: testAdminPathPrefix}}
 	w := httptest.NewRecorder()
-	a.Handler(nil).ServeHTTP(w, httptest.NewRequest("GET", "/admin/api/client_ip", nil))
+	a.Handler(nil).ServeHTTP(w, httptest.NewRequest("GET", testAdminAPIPath+"/client_ip", nil))
 	if w.Code != 401 {
 		t.Fatal("client metadata was available without an admin session", w.Code)
 	}

@@ -116,7 +116,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		adminDBError(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "openai_challenge", Value: token, Path: "/admin/api", HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: 300})
+	http.SetCookie(w, &http.Cookie{Name: "openai_challenge", Value: token, Path: a.adminCookiePath(), HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: 300})
 	result := map[string]any{"mfa_required": true, "enroll": secret != "", "csrf": csrf}
 	if secret != "" {
 		result["secret"] = secret
@@ -210,8 +210,8 @@ func (a *App) completeMFA(w http.ResponseWriter, r *http.Request) {
 		delete(a.loginAttempts, ip.String())
 		a.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: "openai_session", Value: token, Path: "/admin/api", HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, Expires: until})
-	http.SetCookie(w, &http.Cookie{Name: "openai_challenge", Value: "", Path: "/admin/api", HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: "openai_session", Value: token, Path: a.adminCookiePath(), HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, Expires: until})
+	http.SetCookie(w, &http.Cookie{Name: "openai_challenge", Value: "", Path: a.adminCookiePath(), HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	a.audit(context.WithValue(r.Context(), actorContext{}, me), "login", "users", id)
 	writeJSON(w, 200, map[string]any{"csrf": sessionCSRF, "username": me.Email, "version": web.Version(), "user": me})
 }

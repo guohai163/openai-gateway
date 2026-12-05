@@ -164,7 +164,7 @@ func TestS3ConfiguredTestAndSecretRedaction(t *testing.T) {
 	}
 	objects.Range(func(k, v any) bool { t.Error("test object not cleaned up", k); return true })
 	unauth := httptest.NewRecorder()
-	a.Handler(nil).ServeHTTP(unauth, httptest.NewRequest("POST", "/admin/api/storage/test", strings.NewReader("{}")))
+	a.Handler(nil).ServeHTTP(unauth, httptest.NewRequest("POST", testAdminAPIPath+"/storage/test", strings.NewReader("{}")))
 	if unauth.Code != 401 {
 		t.Fatal("S3 test not admin protected")
 	}

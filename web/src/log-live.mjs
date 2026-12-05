@@ -41,7 +41,7 @@ export function subscribeRequestLogs(callbacks) {
   const connect = () => {
     if (stopped) return;
     callbacks.onStatus("connecting");
-    const current = new EventSource("/admin/api/logs/stream");
+    const current = new EventSource("./admin/api/logs/stream");
     source = current;
     current.addEventListener("connecting", () => {
       if (!stopped) callbacks.onStatus("connecting");

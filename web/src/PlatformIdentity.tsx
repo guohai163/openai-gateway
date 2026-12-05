@@ -5,9 +5,9 @@ type Translate = (key: string) => string;
 const platforms: Platform[] = ["openai", "bailian"];
 
 const platformIcons: Record<Platform, string> = {
-  openai: "/openai-platform.svg",
-  bailian: "/bailian-icon.svg",
-  gemini: "/gemini-icon.svg",
+  openai: "./openai-platform.svg",
+  bailian: "./bailian-icon.svg",
+  gemini: "./gemini-icon.svg",
 };
 
 export function PlatformIdentity({

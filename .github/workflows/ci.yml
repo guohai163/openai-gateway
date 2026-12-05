@@ -36,6 +36,7 @@ jobs:
       POSTGRES_PASSWORD: ci-database-password
       MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       ADMIN_PASSWORD: ci-only-admin-password
+      ADMIN_PATH_PREFIX: '0123456789abcdef0123456789abcdef'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -73,7 +74,7 @@ jobs:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: |
           docker run -d --name openai-smoke --network host \
-            -e DATABASE_URL -e MASTER_KEY -e ADMIN_PASSWORD \
+            -e DATABASE_URL -e MASTER_KEY -e ADMIN_PASSWORD -e ADMIN_PATH_PREFIX \
             -e COOKIE_SECURE=false -e LISTEN_ADDR=127.0.0.1:8080 \
             openai-gateway:test
           trap 'docker logs openai-smoke; docker rm -f openai-smoke' EXIT
@@ -86,7 +87,8 @@ jobs:
             sleep 2
           done
           test "$ready" = true
-          curl --fail --silent http://127.0.0.1:8080/ | grep -q 'id="root"'
+          test "$(curl --silent -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = 404
+          curl --fail --silent "http://127.0.0.1:8080/$ADMIN_PATH_PREFIX/" | grep -q 'id="root"'
 
   image:
     name: Publish multi-platform image

@@ -324,6 +324,7 @@ func (a *App) backupRestoreEnv() string {
 	values := map[string]string{"GATEWAY_IMAGE": "ghcr.io/guohai163/openai-gateway:latest", "POSTGRES_USER": "openai", "POSTGRES_DB": "openai", "POSTGRES_PASSWORD": randomToken(36), "MASTER_KEY": base64.StdEncoding.EncodeToString(a.Config.MasterKey), "ADMIN_USERNAME": a.Config.AdminUsername, "ADMIN_PASSWORD": randomToken(36), "COOKIE_SECURE": strconv.FormatBool(a.Config.SecureCookies), "BIND_ADDRESS": "127.0.0.1", "TRUSTED_PROXIES": strings.Join(proxies, ","), "REQUEST_TIMEOUT_SECONDS": strconv.Itoa(int(a.Config.RequestTimeout.Seconds())), "REPORT_TIMEZONE": a.reportLocation().String(), "OAUTH_CALLBACK_PORT": strconv.Itoa(a.Config.OAuthCallbackPort), "S3_ENDPOINT": a.Config.S3.Endpoint, "S3_REGION": a.Config.S3.Region, "S3_BUCKET": a.Config.S3.Bucket, "S3_ACCESS_KEY_ID": a.Config.S3.AccessKey, "S3_SECRET_ACCESS_KEY": a.Config.S3.SecretKey, "S3_SESSION_TOKEN": a.Config.S3.SessionToken, "S3_FORCE_PATH_STYLE": strconv.FormatBool(a.Config.S3.PathStyle)}
 	// Generated credentials only initialize the new database; restored user
 	// passwords and TOTP bindings remain the ones in the dump.
+	values["ADMIN_PATH_PREFIX"] = a.Config.AdminPathPrefix
 	if values["REQUEST_TIMEOUT_SECONDS"] == "0" {
 		values["REQUEST_TIMEOUT_SECONDS"] = "600"
 	}

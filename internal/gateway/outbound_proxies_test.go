@@ -61,7 +61,7 @@ func TestProxyConnectivityTestUsesSelectedProxy(t *testing.T) {
 	if status, _ := ordinary.call(t, "POST", "proxies/"+id+"/test", "{}"); status != 403 {
 		t.Fatal("ordinary user can test proxy", status)
 	}
-	r := httptest.NewRequest("POST", "/admin/api/proxies/"+id+"/test", strings.NewReader("{}"))
+	r := httptest.NewRequest("POST", testAdminAPIPath+"/proxies/"+id+"/test", strings.NewReader("{}"))
 	r.AddCookie(admin.cookie)
 	w := httptest.NewRecorder()
 	a.Handler(nil).ServeHTTP(w, r)
@@ -122,7 +122,7 @@ func TestProxyManagementAndBindings(t *testing.T) {
 			t.Fatal("proxy management exposed", method, status)
 		}
 	}
-	if status, _ := request(t, srv.URL, "GET", "/admin/api/proxies", "", ""); status != 401 {
+	if status, _ := request(t, srv.URL, "GET", testAdminAPIPath+"/proxies", "", ""); status != 401 {
 		t.Fatal("proxy list did not require login")
 	}
 	id := createTestProxy(t, a, "127.0.0.1:1080", "socks5")

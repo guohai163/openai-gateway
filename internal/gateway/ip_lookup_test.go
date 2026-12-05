@@ -79,7 +79,7 @@ func TestIPLookupFieldsAndUserIsolation(t *testing.T) {
 	if status != 200 || data.ASN != "15169" {
 		t.Fatal("numeric ASN or administrator access failed", status, string(b))
 	}
-	r, _ := http.NewRequest("POST", srv.URL+"/admin/api/logs/alice-log/ip_lookup", strings.NewReader("{}"))
+	r, _ := http.NewRequest("POST", srv.URL+testAdminAPIPath+"/logs/alice-log/ip_lookup", strings.NewReader("{}"))
 	r.AddCookie(alice.cookie)
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
@@ -89,7 +89,7 @@ func TestIPLookupFieldsAndUserIsolation(t *testing.T) {
 	if resp.StatusCode != 403 {
 		t.Fatal("lookup CSRF bypass", resp.StatusCode)
 	}
-	if status, _ := request(t, srv.URL, "POST", "/admin/api/logs/alice-log/ip_lookup", "", "{}"); status != 401 {
+	if status, _ := request(t, srv.URL, "POST", testAdminAPIPath+"/logs/alice-log/ip_lookup", "", "{}"); status != 401 {
 		t.Fatal("anonymous lookup allowed", status)
 	}
 }

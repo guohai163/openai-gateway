@@ -9,7 +9,7 @@ function setup(t, onRefresh = async () => {}) {
     closed = false;
     constructor(url) {
       super();
-      assert.equal(url, "/admin/api/logs/stream");
+      assert.equal(url, "./admin/api/logs/stream");
       sources.push(this);
     }
     emit(event) {

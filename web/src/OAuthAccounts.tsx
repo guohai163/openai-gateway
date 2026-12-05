@@ -241,7 +241,7 @@ export function OAuthAccounts({ api, t, locale, onUnauthorized }: Props) {
             target="_blank"
             rel="noreferrer noopener"
           >
-            <img src="/openai-icon.png" alt="" />
+            <img src="./openai-icon.png" alt="" />
             {t("oauthContinue")}
             <ExternalLink size={16} />
           </a>

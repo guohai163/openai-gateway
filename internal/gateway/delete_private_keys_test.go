@@ -28,7 +28,7 @@ func TestDeletePrivateKeyPreservesHistory(t *testing.T) {
 	}
 	adminRequest := func(method, path, body string, authenticated, csrf bool) (int, []byte) {
 		t.Helper()
-		req, err := http.NewRequest(method, srv.URL+"/admin/api/"+path, strings.NewReader(body))
+		req, err := http.NewRequest(method, srv.URL+testAdminAPIPath+"/"+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}

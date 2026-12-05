@@ -43,7 +43,7 @@ func testApp(t *testing.T) (*App, *httptest.Server) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	a := &App{DB: db, Config: Config{MasterKey: bytes.Repeat([]byte{1}, 32), AdminUsername: "admin", AdminPassword: "test-password-123", RequestTimeout: 10 * time.Second}, Client: &http.Client{Timeout: 10 * time.Second}, rr: map[string]uint64{}, loginAttempts: map[string]loginLimit{}}
+	a := &App{DB: db, Config: Config{MasterKey: bytes.Repeat([]byte{1}, 32), AdminUsername: "admin", AdminPassword: "test-password-123", AdminPathPrefix: testAdminPathPrefix, RequestTimeout: 10 * time.Second}, Client: &http.Client{Timeout: 10 * time.Second}, rr: map[string]uint64{}, loginAttempts: map[string]loginLimit{}}
 	if e = a.migrate(ctx); e != nil {
 		t.Fatal(e)
 	}
@@ -204,7 +204,7 @@ func TestProxyRoutingAndOwnership(t *testing.T) {
 }
 func TestAdminCRUDAndSecrets(t *testing.T) {
 	_, srv := testApp(t)
-	status, b := request(t, srv.URL, "POST", "/admin/api/login", "", `{"username":"admin","password":"test-password-123"}`)
+	status, b := request(t, srv.URL, "POST", testAdminAPIPath+"/login", "", `{"username":"admin","password":"test-password-123"}`)
 	if status != 200 {
 		t.Fatalf("login %d %s", status, b)
 	}
@@ -212,7 +212,7 @@ func TestAdminCRUDAndSecrets(t *testing.T) {
 	cookie := authenticated.cookie
 	login := map[string]string{"csrf": authenticated.csrf}
 	adminReq := func(method, path, body string, withCSRF bool) (int, []byte) {
-		req, _ := http.NewRequest(method, srv.URL+"/admin/api/"+path, strings.NewReader(body))
+		req, _ := http.NewRequest(method, srv.URL+testAdminAPIPath+"/"+path, strings.NewReader(body))
 		req.AddCookie(cookie)
 		if withCSRF {
 			req.Header.Set("X-CSRF-Token", login["csrf"])

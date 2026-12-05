@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 type Config struct {
 	Addr, DatabaseURL, AdminUsername, AdminPassword string
+	AdminPathPrefix                                 string
 	MasterKey                                       []byte
 	SecureCookies                                   bool
 	TrustedProxies                                  []netip.Prefix
@@ -22,6 +24,8 @@ type Config struct {
 	OAuthCallbackPort                               int
 	S3                                              S3Config
 }
+
+var adminPathPrefixPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 
 type S3Config struct {
 	Endpoint, Region, Bucket, AccessKey, SecretKey, SessionToken string
@@ -41,6 +45,10 @@ func LoadConfig() (Config, error) {
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL is required")
+	}
+	c.AdminPathPrefix = os.Getenv("ADMIN_PATH_PREFIX")
+	if c.AdminPathPrefix != "" && !adminPathPrefixPattern.MatchString(c.AdminPathPrefix) {
+		return c, errors.New("ADMIN_PATH_PREFIX must be 32 URL-safe characters (A-Z, a-z, 0-9, _ or -)")
 	}
 	for _, s := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		if strings.TrimSpace(s) == "" {

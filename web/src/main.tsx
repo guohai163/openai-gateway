@@ -84,7 +84,7 @@ async function api(path: string, options: RequestInit = {}) {
   const sentCSRF = csrf;
   let res: Response;
   try {
-    res = await fetch("/admin/api/" + path, {
+    res = await fetch("./admin/api/" + path, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -106,7 +106,7 @@ async function downloadSiteBackup(password: string, signal: AbortSignal) {
   const sentCSRF = csrf;
   let res: Response;
   try {
-    res = await fetch("/admin/api/backups", {method:"POST", signal, headers:{"Content-Type":"application/json","X-CSRF-Token":sentCSRF}, body:JSON.stringify({password})});
+    res = await fetch("./admin/api/backups", {method:"POST", signal, headers:{"Content-Type":"application/json","X-CSRF-Token":sentCSRF}, body:JSON.stringify({password})});
   } catch {throw Error("network_error");}
   const token=res.headers.get("X-CSRF-Token");if(token && csrf===sentCSRF)csrf=token;
   if(!res.ok){const body=await res.json().catch(()=>({}));throw Error(body.error?.code || "backup_failed");}
@@ -530,7 +530,7 @@ function App() {
   const mark = (
     <span className="wordmark">
       <span className="logo">
-        <img src="/openai-icon.png" alt="" />
+        <img src="./openai-icon.png" alt="" />
       </span>
       <span>
         {t("brand")}
@@ -541,7 +541,7 @@ function App() {
   if (session === undefined)
     return (
       <div className="boot">
-        <img src="/openai-icon.png" alt="" />
+        <img src="./openai-icon.png" alt="" />
         {t("loading")}
       </div>
     );

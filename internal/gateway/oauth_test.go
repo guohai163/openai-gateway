@@ -344,7 +344,7 @@ func TestOAuthFailedAndPartialAuthorizationPreservesRegistration(t *testing.T) {
 			t.Fatal("failed sign-in overwrote account", scenario, err)
 		}
 	}
-	request, _ := http.NewRequest("POST", admin.server+"/admin/api/oauth_accounts/authorize", strings.NewReader(`{"name":"no csrf"}`))
+	request, _ := http.NewRequest("POST", admin.server+testAdminAPIPath+"/oauth_accounts/authorize", strings.NewReader(`{"name":"no csrf"}`))
 	request.AddCookie(admin.cookie)
 	resp, err = http.DefaultClient.Do(request)
 	if err != nil {

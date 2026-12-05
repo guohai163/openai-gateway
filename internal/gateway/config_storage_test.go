@@ -5,7 +5,7 @@ import "testing"
 func TestOptionalStorageConfiguration(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://local/test")
 	t.Setenv("MASTER_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-	for _, name := range []string{"S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_SESSION_TOKEN", "REPORT_TIMEZONE", "TRUSTED_PROXIES", "REQUEST_TIMEOUT_SECONDS"} {
+	for _, name := range []string{"S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_SESSION_TOKEN", "REPORT_TIMEZONE", "TRUSTED_PROXIES", "REQUEST_TIMEOUT_SECONDS", "ADMIN_PATH_PREFIX"} {
 		t.Setenv(name, "")
 	}
 	c, err := LoadConfig()

@@ -60,14 +60,14 @@ func TestLogArchiveReadPermissionsAndStoredObjects(t *testing.T) {
 	if status, _ := user.call(t, "GET", "logs/archive-log/archive/input", ""); status != 403 {
 		t.Fatal("ordinary user could read archive", status)
 	}
-	if status, _ := request(t, srv.URL, "GET", "/admin/api/logs/archive-log/archive/input", "", ""); status != 401 {
+	if status, _ := request(t, srv.URL, "GET", testAdminAPIPath+"/logs/archive-log/archive/input", "", ""); status != 401 {
 		t.Fatal("anonymous archive access allowed", status)
 	}
 	// These records survive private key deletion and renaming; use saved paths.
 	if _, err := a.DB.Exec(ctx, "UPDATE gateway_keys SET name='renamed',deleted_at=now() WHERE id='g1'"); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := http.NewRequest("GET", srv.URL+"/admin/api/logs/archive-log/archive/input", nil)
+	r, _ := http.NewRequest("GET", srv.URL+testAdminAPIPath+"/logs/archive-log/archive/input", nil)
 	r.AddCookie(admin.cookie)
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {

@@ -51,7 +51,7 @@ Gemini 模型目录使用 `GET /v1beta/models`。流式请求使用 `:streamGene
 
 **上游密钥 / Upstream keys** 列表的 **操作 / Actions** 中提供 **测试** 按钮。选择此密钥已同步列表中支持文本对话的模型，点击 **发送测试请求**，服务端会固定使用该密钥发送 `Hello word!`，展示模型响应、耗时、远程 HTTP 状态、请求 ID 及脱敏后的错误详情。没有模型时先刷新该密钥的模型列表。
 
-管理员接口 `POST /admin/api/upstream_keys/{id}/test` 接受 `{"model":"模型 ID"}`，要求管理员会话及 CSRF。OpenAI 渠道请求 `/v1/responses`，百炼请求其 OpenAI 兼容 Chat Completions 接口，均以流式方式读取完成结果。Gemini 测试使用 Google 原生 generateContent 接口。后台校验模型确实属于所选密钥，不切换其他上游或重试失败请求。手动测试可用于诊断已停用或被阻断的密钥，不修改其启停、认证错误和额度恢复状态。
+管理员接口 `POST /<ADMIN_PATH_PREFIX>/admin/api/upstream_keys/{id}/test` 接受 `{"model":"模型 ID"}`，要求管理员会话及 CSRF。OpenAI 渠道请求 `/v1/responses`，百炼请求其 OpenAI 兼容 Chat Completions 接口，均以流式方式读取完成结果。Gemini 测试使用 Google 原生 generateContent 接口。后台校验模型确实属于所选密钥，不切换其他上游或重试失败请求。手动测试可用于诊断已停用或被阻断的密钥，不修改其启停、认证错误和额度恢复状态。
 
 测试会产生所选上游的实际用量；密钥只在服务端解密，不回传浏览器，审计仅保存测试操作和密钥 ID。文本测试不适用于仅支持图片、音频或 Embeddings 的模型。
 
@@ -59,14 +59,14 @@ Gemini 模型目录使用 `GET /v1beta/models`。流式请求使用 `:streamGene
 
 管理员在侧边栏 **代理** 菜单新增、编辑或删除 HTTP、HTTPS、SOCKS5 代理，设置名称、主机、端口、可选用户名/密码、启停和可选到期时间。主机填写域名、IPv4 或 IPv6，不包含协议、路径或账号；端口范围为 `1`～`65535`。HTTP/HTTPS 支持代理认证及 HTTPS CONNECT 隧道，SOCKS5 支持用户名/密码认证并由代理解析目标域名。
 
-保存后可在代理列表点击“测试”，网关会通过该代理访问 `https://ipconfig.io/json`，展示出口 IP、返回信息和耗时；失败时提示检查代理与网络。测试接口 `POST /admin/api/proxies/{ID}/test` 仅限管理员并要求 CSRF，不接受自定义目标地址。
+保存后可在代理列表点击“测试”，网关会通过该代理访问 `https://ipconfig.io/json`，展示出口 IP、返回信息和耗时；失败时提示检查代理与网络。测试接口 `POST /<ADMIN_PATH_PREFIX>/admin/api/proxies/{ID}/test` 仅限管理员并要求 CSRF，不接受自定义目标地址。
 
 - **上游密钥**：新增或编辑 OpenAI/百炼 Key 时，在“出站代理”选择对应代理。该 Key 的推理、图片、模型目录同步、百炼价格同步、恢复探测与请求测试均使用所选代理。创建密钥时先保存代理选择，再执行首次模型同步。未指定时沿用网关默认网络，包括部署环境已有的 HTTP(S) 代理变量。
 - **OAuth 授权**：新增账户前选择代理；已有账户可在列表“代理”列编辑。服务端的授权码换 Token、身份验证/JWKS、Token 续期、模型同步和请求测试均使用该账户的代理。浏览器中的 ChatGPT 登录网页仍使用浏览器自身网络；OAuth 授权进行中不能修改账户代理。
 - 代理停用、到期、认证失败或无法连接时，请求失败，**不会自动切换为默认网络**。修改代理主机或凭据后，新请求使用新配置；已放行的连接继续完成。可通过所绑定账户的“同步模型”或“测试”验证实际访问。
 - 代理密码使用现有 `MASTER_KEY` 加密保存，不回传浏览器。编辑时留空保留原密码，也可显式清除；用户名留空时移除认证。被账户绑定的代理不能删除，需先改绑或取消绑定。所有代理配置仅管理员可访问，普通用户不能查看或修改。
 
-管理接口：`GET/POST /admin/api/proxies`、`PATCH/DELETE /admin/api/proxies/{id}`。创建/编辑表单字段为 `name`、`protocol`（`http`/`https`/`socks5`）、`host`、`port`、`username`、可选 `password`、`enabled`、可选 RFC3339 `expires_at`（`null` 不过期）；编辑需提交名称、协议、主机、端口和用户名，省略密码保留，空字符串清除。上游密钥创建/编辑、OAuth 开始授权接口接受 `proxy_id`；已有 OAuth 账户通过 `PATCH /admin/api/oauth_accounts/{id}` 修改。`proxy_id` 为空字符串时取消指定，省略时保留原选择。
+管理接口：`GET/POST /<ADMIN_PATH_PREFIX>/admin/api/proxies`、`PATCH/DELETE /<ADMIN_PATH_PREFIX>/admin/api/proxies/{id}`。创建/编辑表单字段为 `name`、`protocol`（`http`/`https`/`socks5`）、`host`、`port`、`username`、可选 `password`、`enabled`、可选 RFC3339 `expires_at`（`null` 不过期）；编辑需提交名称、协议、主机、端口和用户名，省略密码保留，空字符串清除。上游密钥创建/编辑、OAuth 开始授权接口接受 `proxy_id`；已有 OAuth 账户通过 `PATCH /<ADMIN_PATH_PREFIX>/admin/api/oauth_accounts/{id}` 修改。`proxy_id` 为空字符串时取消指定，省略时保留原选择。
 
 启动自动执行 `023_outbound_proxies.sql`；已有上游 Key 和 OAuth 账户保持默认网络。升级保留数据库卷及 `MASTER_KEY`，刷新管理页面后即可使用代理菜单。
 
@@ -87,7 +87,7 @@ Gemini 模型目录使用 `GET /v1beta/models`。流式请求使用 `:streamGene
 
 账户操作中的 **测试** 可从该账户已同步的支持模型中选择一个，点击 **发送测试请求** 后由服务端使用该账户的 OAuth Access Token 请求 `POST https://api.openai.com/v1/responses`。请求内容固定为 `Hello word!`，使用数组形式的 `input`、`store=false` 和 `stream=true`；只有收到 `response.completed` 才显示成功。此测试会使用所选账户的 ChatGPT 套餐用量。
 
-管理接口 `POST /admin/api/oauth_accounts/{id}/test` 接受 `{"model":"模型 slug"}`，仅允许已同步列表中的模型，并校验套餐使用权限与 Token 有效期。返回模型响应、耗时、远程 HTTP 状态、请求 ID 及脱敏后的错误诊断；流中途失败、未完成、断流分别显示。Access/Refresh/ID Token 始终保留在服务端；测试不会切换账号或使用 API Key 计费。接口受管理员会话及 CSRF 保护，不加入私有 Key 的调度池。
+管理接口 `POST /<ADMIN_PATH_PREFIX>/admin/api/oauth_accounts/{id}/test` 接受 `{"model":"模型 slug"}`，仅允许已同步列表中的模型，并校验套餐使用权限与 Token 有效期。返回模型响应、耗时、远程 HTTP 状态、请求 ID 及脱敏后的错误诊断；流中途失败、未完成、断流分别显示。Access/Refresh/ID Token 始终保留在服务端；测试不会切换账号或使用 API Key 计费。接口受管理员会话及 CSRF 保护，不加入私有 Key 的调度池。
 
 协议参考：[接入说明](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)、[账户与续期](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)、[模型列表](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)。
 
@@ -104,6 +104,7 @@ cp .env.example .env
 openssl rand -hex 24      # 将结果填入 .env 的 POSTGRES_PASSWORD
 openssl rand -base64 32   # 将结果填入 .env 的 MASTER_KEY
 openssl rand -hex 24      # 将结果填入 .env 的 ADMIN_PASSWORD
+openssl rand -hex 16      # 将结果填入 .env 的 ADMIN_PATH_PREFIX
 ```
 
 编辑 `.env`，替换所有 `replace-with-...` 示例值。`POSTGRES_PASSWORD` 使用上述十六进制字符串，避免数据库连接 URL 转义问题。`.env` 不会被提交或打包到镜像中。
@@ -116,6 +117,7 @@ openssl rand -hex 24      # 将结果填入 .env 的 ADMIN_PASSWORD
 | `MASTER_KEY` | `openssl rand -base64 32` 生成的加密主密钥；必须随数据库备份妥善保存 |
 | `ADMIN_USERNAME` | 管理员用户名，默认 `admin` |
 | `ADMIN_PASSWORD` | 首次初始化的管理员密码，至少 12 个字符 |
+| `ADMIN_PATH_PREFIX` | 后台入口的 32 位随机字符串，接受字母、数字、下划线和连字符。留空会关闭管理后台 |
 | `COOKIE_SECURE` | HTTPS 正式部署设为 `true`；本地 HTTP 试用改为 `false` |
 | `BIND_ADDRESS` | 默认 `127.0.0.1`，只向本机暴露网关 8080 端口 |
 | `TRUSTED_PROXIES` | Go 服务实际看到的可信代理来源 CIDR，逗号分隔；无代理时留空 |
@@ -132,7 +134,7 @@ docker compose ps
 curl --fail http://127.0.0.1:8080/healthz
 ```
 
-健康检查返回 `{"status":"ok"}` 表示数据库和网关可用。本地试用时将 `COOKIE_SECURE=false`，通过 `http://127.0.0.1:8080` 登录管理后台，账号取自 `.env`。远程服务器可以用 SSH 转发在本机试用：
+健康检查返回 `{"status":"ok"}` 表示数据库和网关可用。本地试用时将 `COOKIE_SECURE=false`，通过 `http://127.0.0.1:8080/<ADMIN_PATH_PREFIX>/` 登录管理后台，账号取自 `.env`。远程服务器可以用 SSH 转发在本机试用：
 
 ```sh
 ssh -L 8080:127.0.0.1:8080 user@your-server
@@ -152,6 +154,28 @@ docker compose up -d
 参考：[GHCR 身份认证和包可见性](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)。
 
 `TRUSTED_PROXIES` 必须配置为 Go 服务实际看到的反向代理来源 CIDR；Docker 转发后可能是 Docker 网桥地址。仅添加精确代理地址，并确保 8080 不能被其他来源绕过代理访问。留空时忽略转发头，以 TCP 来源 IP 校验白名单。Nginx 示例覆盖客户端自带的 `X-Forwarded-For`；可信代理链从右向左解析，遇到首个非可信地址即停止。
+
+### 管理后台入口
+
+升级时在现有 `.env` 中加入 `ADMIN_PATH_PREFIX`，填入 `openssl rand -hex 16` 生成的值。使用新版镜像和 Compose 配置后执行 `docker compose up -d gateway`，再访问 `https://你的域名/<ADMIN_PATH_PREFIX>/` 并重新登录。更换前缀也需要重新创建容器并更新后台书签。
+
+后台页面、静态资源和管理 API 均位于前缀下。站点根路径和旧的 `/admin/api/` 路径返回 404。留空时模型 API 仍可使用。管理后台沿用登录、TOTP 和 CSRF 校验。访问日志可能记录请求路径，应限制这类日志的访问权限。
+
+### 同一站点使用多个 API 域名
+
+将两个域名的 DNS 都指向同一个反向代理，并将请求转发给同一个网关。以 `api.a.com` 和 `api.b.com` 为例，在 [deploy/nginx.conf](deploy/nginx.conf) 的 HTTP 和 HTTPS 配置块中都设置以下域名。
+
+```nginx
+server_name api.a.com api.b.com;
+```
+
+为 HTTPS 配置覆盖两个域名的证书，也可以为每个域名单独配置证书和 HTTPS 配置块。两个域名都转发到同一个网关实例时，`https://api.a.com/v1` 和 `https://api.b.com/v1` 可使用同一个私有 Key。模型权限、IP 白名单、有效期和用量限额按同一个 Key 校验。
+
+```sh
+for host in api.a.com api.b.com; do
+  curl --fail "https://$host/v1/models" -H "Authorization: Bearer $OPENAI_KEY"
+done
+```
 
 ### Nginx 前面还有 PROXY protocol 负载均衡
 
@@ -269,7 +293,7 @@ multipart 保留原始 boundary、重复图片字段、文件字节、mask 及�
 
 Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操作绑定原上游，禁用、额度不足或模型不可用时返回 `503 no_available_upstream`，不会切换账户。只接受本网关生成并登记的 ID。保留上游 `store` 默认行为；使用 `store=false` 时上游可能不支持后续查询或续接，网关不会额外保存上下文。
 
-控制台 API 位于 `/admin/api`。先 `POST /login` 验证邮箱（旧管理员可使用原用户名）和密码，取得短期验证 Cookie 与 `csrf`；再 `POST /mfa` 提交 `{"otp":"六位动态码"}` 并携带 `X-CSRF-Token`，通过后才取得正式会话。首次登录需先绑定身份验证器；仅密码不能进入系统。非 GET 操作均携带 CSRF Token。后台使用这些相同接口：
+控制台 API 位于 `/<ADMIN_PATH_PREFIX>/admin/api`。先 `POST /login` 验证邮箱（旧管理员可使用原用户名）和密码，取得短期验证 Cookie 与 `csrf`；再 `POST /mfa` 提交 `{"otp":"六位动态码"}` 并携带 `X-CSRF-Token`，通过后才取得正式会话。首次登录需先绑定身份验证器；仅密码不能进入系统。非 GET 操作均携带 CSRF Token。后台使用这些相同接口：
 
 - `GET /session`、`POST /logout`、`GET /dashboard`、`GET /settings`。
 - `GET /client_ip` 返回当前请求的 `client_ip` 和建议的 `default_cidr`（IPv4 `/24`、IPv6 `/64`）。新建私有 Key 时自动填入白名单，可手动修改；编辑已有 Key 保留原白名单。客户端 IP 沿用 `TRUSTED_PROXIES` 的可信代理解析，不信任任意转发头。
@@ -307,10 +331,10 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 
 新增接口（均需对应权限的正式会话与 CSRF）：
 
-- `GET, POST /admin/api/users`：管理员列出或创建用户；`POST` 接收 `email`、可选 `role`（`user` / `admin`）。
-- `PATCH /admin/api/users/{id}`：管理员设置 `role` 或 `enabled`。
-- `POST /admin/api/users/{id}/reset_password`、`reset_otp`：管理员重置凭据；新密码仅此次响应可见。
-- `GET /admin/api/account`、`POST /admin/api/account/password`：当前账号及修改密码；后者接收 `current_password`、`password`（12–72 字节）、`otp`。
+- `GET, POST /<ADMIN_PATH_PREFIX>/admin/api/users`：管理员列出或创建用户；`POST` 接收 `email`、可选 `role`（`user` / `admin`）。
+- `PATCH /<ADMIN_PATH_PREFIX>/admin/api/users/{id}`：管理员设置 `role` 或 `enabled`。
+- `POST /<ADMIN_PATH_PREFIX>/admin/api/users/{id}/reset_password`、`reset_otp`：管理员重置凭据；新密码仅此次响应可见。
+- `GET /<ADMIN_PATH_PREFIX>/admin/api/account`、`POST /<ADMIN_PATH_PREFIX>/admin/api/account/password`：当前账号及修改密码；后者接收 `current_password`、`password`（12–72 字节）、`otp`。
 - 普通用户对私钥列表、回显、编辑、删除、消费统计和调用记录接口始终按所属用户过滤；跨用户 ID 返回 `404`。
 
 升级会自动执行 `011_users_and_mfa.sql`，保留原管理员用户名及密码哈希，已有私钥和历史记录归原管理员，**全部旧会话退出，原管理员下一次登录也必须绑定 OTP**。不需要重新颁发已有 API Key。迁移替换旧管理员表，回滚旧程序需要恢复升级前数据库备份。
@@ -330,7 +354,7 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 - 百炼完整原始报价保存在 `source_prices`，页面可展开查看所有档位和原始计价单位。当前费用估算支持明确的默认 Token 单价或两个连续输入区间；三档及以上、思考模式差异、按张/分钟等报价保留供查看，但不会按基础 Token 单价估算，普通用户仍受完整有效定价限制。缓存价仅在 API 明确返回时写入，不自行套用折扣；Batch、Flex、Fast 等价格也不会混入 Standard 估算。不会对私有 Key 执行收费或扣减。
 - 百炼普通调用分别使用 `input_token`、`output_token` 和隐式缓存 `input_token_cache`；同组的 Batch、显式缓存创建/读取报价保留展示，不会导致普通价格失效。支持 `输入<=256k`、`256k<输入<=1m` 等中文区间。显式缓存用量单独标记为暂不支持估算，避免误套隐式缓存单价。从 `v1.14.2` 起，启动时自动用当前解析器检查已保存、仍有效且标记为规则未知的百炼原始报价；能够完整识别的记录自动恢复计费，无须再次同步。此操作不访问上游，不改变官方同步时间；报价失效、缺少原始报价或仍有无法确认的规则时保留原状态，需要手动同步或核实。修复适用于后续请求，历史未知费用保持原始快照，不会按新价格自动重算。
 
-管理接口：`GET /admin/api/pricing?platform=bailian&q=模型ID&missing=true&limit=100&offset=0`；`POST /admin/api/pricing/sync?platform=bailian`。`platform` 支持 `openai`（默认）和 `bailian`。均需管理员会话，手动同步还需 CSRF Token；平台同步记录保存在 `model_pricing_sync` 表。升级自动执行 `014_bailian_pricing.sql`，为旧库增加 CNY 和原始报价字段；保留原数据库卷和 `MASTER_KEY`。
+管理接口：`GET /<ADMIN_PATH_PREFIX>/admin/api/pricing?platform=bailian&q=模型ID&missing=true&limit=100&offset=0`；`POST /<ADMIN_PATH_PREFIX>/admin/api/pricing/sync?platform=bailian`。`platform` 支持 `openai`（默认）和 `bailian`。均需管理员会话，手动同步还需 CSRF Token；平台同步记录保存在 `model_pricing_sync` 表。升级自动执行 `014_bailian_pricing.sql`，为旧库增加 CNY 和原始报价字段；保留原数据库卷和 `MASTER_KEY`。
 
 本次迁移 `007_model_pricing.sql` 自动创建定价表并为已有模型建立待定价记录；网关项目管理接口和菜单已移除，旧项目资料归档为 `archived_gateway_projects`，上游请求完全使用密钥自身范围。历史迁移文件仍保留，保证从早期版本升级可重放迁移。升级保持原数据卷和 `MASTER_KEY`，无须重新导入密钥。
 
@@ -348,10 +372,10 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 - 日志默认按表格可用宽度显示 3～8 个主要列。“显示列”可手动勾选并按账号保存在当前浏览器，至少保留一列；“恢复自动布局”重新跟随窗口尺寸。手动选择较多列时可在表格内横向滚动。
 
 - 筛选/搜索默认折叠，点击入口展开；应用后自动收起，收起时显示已启用条件数量并可直接清空。筛选面板支持模型、所属用户、上游密钥、私有密钥、状态码、调用类型、时间范围和关键词。点击“应用筛选”查询全部有权查看的历史记录；筛选在分页前执行，总数为匹配记录数。普通用户不展示账号、上游和恢复探测条件。
-- 开始时间包含在内，结束时间不包含在内，输入时间使用浏览器本地时区。`GET /admin/api/logs` 支持 `model`、`owner_id`、`upstream_key_id`、`gateway_key_id`、`status`（`success` / `failed` / HTTP 状态码）、`kind`、`start` / `end`（RFC3339）、`q`、`limit` / `offset`；返回 `data`、`total`、`options` 和分页参数。普通用户的查询和选项始终限定在自己的推理调用。
+- 开始时间包含在内，结束时间不包含在内，输入时间使用浏览器本地时区。`GET /<ADMIN_PATH_PREFIX>/admin/api/logs` 支持 `model`、`owner_id`、`upstream_key_id`、`gateway_key_id`、`status`（`success` / `failed` / HTTP 状态码）、`kind`、`start` / `end`（RFC3339）、`q`、`limit` / `offset`；返回 `data`、`total`、`options` 和分页参数。普通用户的查询和选项始终限定在自己的推理调用。
 
 - 请求 IP 后提供“查询”按钮，点击才由服务端请求 `https://ipconfig.io/json?ip=日志IP`，在当前 IP 下展示 `country`、`city`、`asn`、`asn_org`。管理员可查询全部记录，普通用户仅可查询自己的记录；公网 IP 会发送给该第三方服务，结果作为归属参考，不保存到数据库、不自动批量查询。内网、本地及共享地址直接标记，不发送到外部。
-- IP 查询接口为 `POST /admin/api/logs/{id}/ip_lookup`，请求体 `{}`，需要正式会话和 CSRF。服务端从有权访问的日志读取 IP，不接受调用者覆盖 IP 或目标 URL；不向第三方转发网关认证头或 Cookie。请求限时 8 秒、响应限 64 KiB，不跟随重定向；失败可手动重试，缺失字段显示 `—`。
+- IP 查询接口为 `POST /<ADMIN_PATH_PREFIX>/admin/api/logs/{id}/ip_lookup`，请求体 `{}`，需要正式会话和 CSRF。服务端从有权访问的日志读取 IP，不接受调用者覆盖 IP 或目标 URL；不向第三方转发网关认证头或 Cookie。请求限时 8 秒、响应限 64 KiB，不跟随重定向；失败可手动重试，缺失字段显示 `—`。
 - 输入 Token 使用绿色向下箭头、输出 Token 使用紫色向上箭头；展示各自金额及合计。点击费用旁的信息图标，展开本次调用的单位价格、缓存费用和长上下文档位。
 - 价格按请求的 `(platform, model)` 精确匹配并保存快照；实际返回模型 ID 也会保留。金额使用 `NUMERIC(30,16)`，计算过程不使用浮点数。后续同步单价不会修改历史金额。
 - 输入费用 = 普通输入 Token × 输入单价 + 缓存读取 Token × 缓存输入单价 + 各有效期缓存写入 Token × 对应写入单价，再除以一百万；输出费用按输出 Token 和对应档位输出单价计算。缓存 Token 包含在总输入中，不会重复计费。长上下文阈值使用总输入 Token（含缓存），超过阈值后输入和输出均使用长上下文单价。
@@ -370,7 +394,7 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 - 管理员可在私钥新建/编辑页设置“上游调度”，默认负载轮询全部可用上游，也可勾选固定账号池（最多64个）。普通用户不能读取或修改上游账号池，但其请求会执行管理员保存的策略；私钥模型列表也限定在所选池内。
 - 主备模式至少选择2个账号，可调整顺序；从保存模式/账号池变更时起，将24小时均分，2个每12小时、3个每8小时、4个每6小时切换计划主号。轮换锚点保存在数据库，重启或修改无关配置不会重置；停用账号不改变周期和顺序。主号不可用时按顺序选择下一个可用账号；主号恢复后同一时段可重新优先使用它。
 - 上游列表“启用”开关直接控制调度资格，不清除凭据失效或欠费状态。响应明确报告凭据失效、账号停用或额度不足时，更新账号状态并遍历所选池尝试后续账号；不会跳到未选中的账号。网络超时、5xx 和已开始的流不重放。Responses 续接仍绑定原上游；原账号被移出池或不可用时返回错误。
-- 管理接口 `POST/PATCH /admin/api/gateway_keys[/ID]` 支持管理员字段 `routing_mode`（`round_robin` / `primary_backup`）和有序 `upstream_key_ids` 数组；空数组表示全部上游，仅适用于轮询模式。普通编辑若省略这两个字段则保留原配置。新增迁移 `012_key_routing.sql`，升级前备份数据库并保留 `MASTER_KEY`。
+- 管理接口 `POST/PATCH /<ADMIN_PATH_PREFIX>/admin/api/gateway_keys[/ID]` 支持管理员字段 `routing_mode`（`round_robin` / `primary_backup`）和有序 `upstream_key_ids` 数组；空数组表示全部上游，仅适用于轮询模式。普通编辑若省略这两个字段则保留原配置。新增迁移 `012_key_routing.sql`，升级前备份数据库并保留 `MASTER_KEY`。
 - 独立请求默认按私钥和模型轮询符合条件的 Key。相同 OpenAI 项目/组织中的 Key 共享上游配额及限流，不会增加上游实际容量。
 - 首次模型同步失败的 Key 不参与调度，后续同步失败保留旧列表和原始响应。每次成功同步事务保存完整模型响应（含模型元数据），可调度列表排除已下线模型。正常每 10 分钟同步，可手动刷新。
 - 仅上游明确拒绝的认证、额度、限流及模型不存在错误可触发候选切换。网络超时、5xx 或流已开始均不自动重放，避免重复执行或收费。
@@ -440,11 +464,12 @@ cd ..
 export DATABASE_URL='postgresql://user:password@localhost:5432/openai?sslmode=disable'
 export MASTER_KEY="$(openssl rand -base64 32)"
 export ADMIN_PASSWORD='replace-with-a-unique-long-password'
+export ADMIN_PATH_PREFIX="$(openssl rand -hex 16)"
 export COOKIE_SECURE=false
 go run ./cmd/gateway
 ```
 
-开发热更新可另开终端执行 `cd web && npm run dev`，Vite 会代理管理 API 到本地 8080。后端必须先构建 `web/dist`，以嵌入前端资源。
+开发热更新可在另一终端设置同一个 `ADMIN_PATH_PREFIX`（也可写入仓库根目录的 `.env` 供 Vite 读取），再执行 `cd web && npm run dev`。打开 `http://127.0.0.1:5173/<ADMIN_PATH_PREFIX>/`，Vite 会代理管理 API 到本地 8080。后端必须先构建 `web/dist`，以嵌入前端资源。
 
 ```sh
 go test -race ./...
@@ -503,7 +528,7 @@ curl --fail http://127.0.0.1:8080/healthz
 
 5. 使用原账号和 TOTP 登录，核对密钥、代理及历史记录，再切换流量。迁移前下载最后备份并立即停止旧网关，避免新旧站点同时续期 OAuth；旧备份中的 Refresh Token 如已轮换或撤销，需要重新授权。S3 对象另行复制或继续连接原存储桶。
 
-管理接口 `GET /admin/api/backups` 返回工具可用状态、定时配置和最近执行记录；`PATCH /admin/api/backups/settings` 保存 `enabled`、`frequency`（`hourly/daily/weekly`）、`run_time`（`HH:MM`）、`weekday`（0=周日）、`retention_days` 和可选 `password`（省略保留原密码）；`POST /admin/api/backups/run` 使用已保存密码立即上传；`POST /admin/api/backups` 接受 `{"password":"独立备份密码"}`，返回禁止缓存的加密附件，并在响应头 `X-Gateway-Backup-Object-Key` 中返回上传路径。所有接口要求管理员会话，写入要求 CSRF；操作只审计事件与管理员身份，不记录密码和文件正文。升级自动执行 `024_scheduled_backups.sql`。
+管理接口 `GET /<ADMIN_PATH_PREFIX>/admin/api/backups` 返回工具可用状态、定时配置和最近执行记录；`PATCH /<ADMIN_PATH_PREFIX>/admin/api/backups/settings` 保存 `enabled`、`frequency`（`hourly/daily/weekly`）、`run_time`（`HH:MM`）、`weekday`（0=周日）、`retention_days` 和可选 `password`（省略保留原密码）；`POST /<ADMIN_PATH_PREFIX>/admin/api/backups/run` 使用已保存密码立即上传；`POST /<ADMIN_PATH_PREFIX>/admin/api/backups` 接受 `{"password":"独立备份密码"}`，返回禁止缓存的加密附件，并在响应头 `X-Gateway-Backup-Object-Key` 中返回上传路径。所有接口要求管理员会话，写入要求 CSRF；操作只审计事件与管理员身份，不记录密码和文件正文。升级自动执行 `024_scheduled_backups.sql`。
 
 原有手工数据库备份方式仍可使用：`docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > openai.dump`。这种单独的数据库转储不包含环境中的 `MASTER_KEY`，必须另存原 `.env` 或主密钥。恢复前备份目标站点，优先导入新的空数据库，不要直接覆盖已有数据卷。
 
@@ -517,7 +542,7 @@ curl --fail http://127.0.0.1:8080/healthz
 
 OAuth 费用仅统计启用此功能后经本网关发起的 OAuth 测试请求，按已保存的 API 模型单价估算，不代表 ChatGPT 套餐账单，也不包含网关外用量。缺少用量或单价时显示费用未知；OAuth 测试不计入网关推理调用的总费用。概览、私有密钥及其预算继续按原有规则统计。
 
-升级自动执行 `026_billing_cycles.sql`。上游 Key 的创建/编辑、OAuth 开始授权/账户编辑接口接受整数 `billing_cycle_day`；省略时沿用原设置（新建默认 1）。OAuth 费用明细接口为 `GET /admin/api/oauth_accounts/{id}/spending`，与上游费用明细一样支持 `from`、`to` 日期筛选，仅管理员可访问。
+升级自动执行 `026_billing_cycles.sql`。上游 Key 的创建/编辑、OAuth 开始授权/账户编辑接口接受整数 `billing_cycle_day`；省略时沿用原设置（新建默认 1）。OAuth 费用明细接口为 `GET /<ADMIN_PATH_PREFIX>/admin/api/oauth_accounts/{id}/spending`，与上游费用明细一样支持 `from`、`to` 日期筛选，仅管理员可访问。
 
 私有密钥的费用明细另提供每日 Token 与费用折线图，随日期范围同步更新。点击图例可分别显示或隐藏总 Token、输入 Token、输出 Token 和各币种费用曲线；悬停查看每日精确数值，也可聚焦图表后用方向键切换日期。Token 与费用使用独立纵轴，USD、CNY 等币种分别统计；无请求日期补零，未知费用不作为零费用绘制，并提示未定价请求数。每日统计遵循报表时区。
 
@@ -525,9 +550,9 @@ OAuth 费用仅统计启用此功能后经本网关发起的 OAuth 测试请求�
 
 管理接口（均需要管理员会话）：
 
-- `GET /admin/api/spending`：当前自然月总消费和模型明细。
-- `GET /admin/api/upstream_keys/{id}/spending`：某个上游 Key 的消费明细。
-- `GET /admin/api/gateway_keys/{id}/spending`：某个私有 Key 的消费明细。
+- `GET /<ADMIN_PATH_PREFIX>/admin/api/spending`：当前自然月总消费和模型明细。
+- `GET /<ADMIN_PATH_PREFIX>/admin/api/upstream_keys/{id}/spending`：某个上游 Key 的消费明细。
+- `GET /<ADMIN_PATH_PREFIX>/admin/api/gateway_keys/{id}/spending`：某个私有 Key 的消费明细。
 - 以上接口支持 `?from=2026-10-01&to=2026-10-30`，结束日期包含当天；列表返回 `month_cost`、`month_requests` 和 `month_unknown`。
 
 私有 Key 名称旁提供复制按钮，直接调用已有的受管理员会话和 CSRF 保护的回显接口，并将完整密钥写入剪贴板。旧版只有哈希的 Key 会打开补录页面，不会自动更换密钥。
@@ -542,7 +567,7 @@ OAuth 费用仅统计启用此功能后经本网关发起的 OAuth 测试请求�
 - **单笔请求的费用在完成后才可确定，已放行的请求可能使累计金额超过限额，并发越高，可能超出的金额越多。** 此功能按本网关保存的估算费用拦截，不是上游官方账单的绝对硬封顶。预算密钥不支持 `background: true` 的 Responses（400，`budget_background_not_supported`）。
 - 限额仅按已知消费金额累计；缺少完整价格或用量、连接/流中断等产生的未知费用单独显示数量，不作为零费用写入，也不会因此暂停后续调用。请求完成后释放并发预留，进程异常退出留下的预留在请求超时后失效；旧版本因未知费用保留至周期结束的预留会自动忽略，无须等到下周或清理数据库。正常上游 4xx 拒绝和已去重用量不消耗预算；恢复探测不参与预算。
 
-`POST/PATCH /admin/api/gateway_keys[/ID]` 支持管理员字段 `spend_limits`，金额使用非负十进制**字符串**（最多 12 位整数、6 位小数）。省略字段保留原配置，传 `{}` 清除限额；传入对象替换整套限额。例：
+`POST/PATCH /<ADMIN_PATH_PREFIX>/admin/api/gateway_keys[/ID]` 支持管理员字段 `spend_limits`，金额使用非负十进制**字符串**（最多 12 位整数、6 位小数）。省略字段保留原配置，传 `{}` 清除限额；传入对象替换整套限额。例：
 
 ```json
 {"spend_limits":{"USD":{"daily":"5","weekly":"25"},"CNY":{"daily":"30","weekly":"150"}}}
@@ -560,7 +585,7 @@ OAuth 费用仅统计启用此功能后经本网关发起的 OAuth 测试请求�
 - 预留状态存入 PostgreSQL，多个进程共用每个密钥的名额。请求结束、失败或客户端断开后释放；进程异常退出留下的名额在请求超时加一分钟后失效。修改设置影响后续请求，不中断正在执行的请求；降低上限时等待已放行请求结束，之后恢复放行。从不限模式开启限制时，之前未受限的请求继续执行。
 - 并发限制与消费限额分别检查；调高或取消并发限制不会清除已消费金额。多笔已放行请求可能在完成后共同超过剩余消费额度。
 
-管理员接口 `POST/PATCH /admin/api/gateway_keys[/ID]` 接受 `max_concurrent_requests`：整数 `0`～`1000`，`null` 恢复自动规则，省略字段保留已有设置。例如 `{"max_concurrent_requests":5}`。列表返回配置值、`effective_max_concurrent_requests`（实际生效上限，`0` 为不限）及 `active_requests`（受控请求在查询时仍有效的名额数）。升级启动自动执行 `022_key_concurrency.sql`，保留正在执行请求的预留；升级时使用同一新版运行所有网关实例。
+管理员接口 `POST/PATCH /<ADMIN_PATH_PREFIX>/admin/api/gateway_keys[/ID]` 接受 `max_concurrent_requests`：整数 `0`～`1000`，`null` 恢复自动规则，省略字段保留已有设置。例如 `{"max_concurrent_requests":5}`。列表返回配置值、`effective_max_concurrent_requests`（实际生效上限，`0` 为不限）及 `active_requests`（受控请求在查询时仍有效的名额数）。升级启动自动执行 `022_key_concurrency.sql`，保留正在执行请求的预留；升级时使用同一新版运行所有网关实例。
 
 ## 可选 S3 请求 JSON 存储
 
@@ -580,7 +605,7 @@ REPORT_TIMEZONE=Asia/Shanghai
 支持 Amazon S3、MinIO 及提供兼容接口的对象存储。`S3_ENDPOINT` 使用 HTTP(S) 的服务根地址，不包含桶名、子路径、查询参数或嵌入的凭据；生产部署使用 HTTPS。需要时将 `S3_FORCE_PATH_STYLE=false` 切换为桶域名访问。修改环境后执行 `docker compose up -d gateway` 重新创建容器。
 
 - **未配置 S3**：设置页没有 S3 区块，私钥没有 JSON 存储开关，保持只保存元数据。
-- **配置 S3**：设置页展示服务地址、区域、桶名和 JSON/备份目录，隐藏访问密钥。点击“测试写入与读取”会向 `_gateway-tests/<UUID>.json` 写入测试 JSON、读回比对并尝试删除测试对象；测试接口 `POST /admin/api/storage/test` 要求管理员会话及 CSRF。JSON 读写需要 PutObject、GetObject，清理需要 DeleteObject；备份保留清理还需要 ListBucket，历史 JSON 迁移需要源对象读取和目标对象写入权限（CopyObject/HeadObject），较大备份需允许分段上传。桶需预先创建。
+- **配置 S3**：设置页展示服务地址、区域、桶名和 JSON/备份目录，隐藏访问密钥。点击“测试写入与读取”会向 `_gateway-tests/<UUID>.json` 写入测试 JSON、读回比对并尝试删除测试对象；测试接口 `POST /<ADMIN_PATH_PREFIX>/admin/api/storage/test` 要求管理员会话及 CSRF。JSON 读写需要 PutObject、GetObject，清理需要 DeleteObject；备份保留清理还需要 ListBucket，历史 JSON 迁移需要源对象读取和目标对象写入权限（CopyObject/HeadObject），较大备份需允许分段上传。桶需预先创建。
 - 在新建或编辑私有 Key 时，“请求 JSON 存储”分别控制 `store_input`、`store_output`，默认都关闭。配置 S3 **不会自动启用任何私钥的正文存储**。在这里开启后，请求正文会发送到你配置的存储桶。
 - 路径为 `key-json-data/私钥name/YYYY-MM/请求UUID-in.json`、`key-json-data/私钥name/YYYY-MM/请求UUID-out.json`。年月按请求开始时间及 `REPORT_TIMEZONE` 计算，重命名私钥后，历史文件保留旧名称；名称中不适合作为单一路径段的字符会替换为连字符。
 - 升级后后台每分钟分批迁移数据库中引用的旧 JSON 对象：先复制到 `key-json-data/` 并校验，再更新日志引用，最后删除旧对象。中断或权限错误会保留原对象并重试，不移动未被数据库引用的其他文件。恢复较旧备份时，旧日志路径仍可回退读取已迁移的对象，并继续完成路径更新。
@@ -590,6 +615,6 @@ REPORT_TIMEZONE=Asia/Shanghai
 - 图片编辑的 multipart 输入保存为 `{"format":"multipart","encoding":"base64","content_type":"multipart/form-data; boundary=...","data":"原始请求体的 base64","request_uuid":"..."}`，文件、mask、重复字段及边界均可无损还原。图片接口的 S3 捕获仍受单方向 32 MiB 限制，较大的图片请求/响应可正常转发，但归档状态会显示超限。
 - 单方向最多捕获 32 MiB；超限不上传截断内容，记录状态“超过 32 MiB，未存储”。S3 失败不重放模型调用，也不修改客户端响应；归档在响应刷出后进行有超时的尽力写入，进程中断或失败不会自动重试。调用记录展示输入/输出对象路径及各自状态（待写入、已存储、失败等）。
 - 存储测试只验证小型测试对象的读写；业务对象仍可能因存储空间、路径权限或大小限制失败。业务上传失败时，服务日志提供脱敏的错误类别和 HTTP 状态，不记录正文或访问凭据；HTTP 507 可检查对象存储服务的实际数据盘剩余空间。
-- 管理员可点击请求日志中“输入：已存储”或“输出：已存储”，在弹层中查看格式化、语法高亮的 JSON 并复制全文；SSE 等归档显示保存时的 JSON 包装。较大内容仅预览前 256K 个字符。读取接口为 `GET /admin/api/logs/{日志ID}/archive/input` 或 `output`，按日志中的已存储路径读取，不接受客户端指定对象路径；普通用户不可访问，响应禁止缓存。
+- 管理员可点击请求日志中“输入：已存储”或“输出：已存储”，在弹层中查看格式化、语法高亮的 JSON 并复制全文；SSE 等归档显示保存时的 JSON 包装。较大内容仅预览前 256K 个字符。读取接口为 `GET /<ADMIN_PATH_PREFIX>/admin/api/logs/{日志ID}/archive/input` 或 `output`，按日志中的已存储路径读取，不接受客户端指定对象路径；普通用户不可访问，响应禁止缓存。
 
 迁移 `010_storage_and_spend.sql` 增加开关、请求 UUID、对象路径/状态与消费查询索引；PostgreSQL 不保存对话正文。旧记录不回填 UUID 或 S3 文件。删除私钥保留历史调用与 S3 对象，JSON 存储期限由桶生命周期策略管理，与站点备份的保留天数独立；数据库备份不包含 S3 对象。

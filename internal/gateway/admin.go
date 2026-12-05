@@ -41,7 +41,7 @@ type resourceInput struct {
 var privateKeyNamePattern = regexp.MustCompile(`^[a-z0-9-]{1,120}$`)
 
 func (a *App) admin(w http.ResponseWriter, r *http.Request) {
-	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/admin/api/"), "/"), "/")
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, adminAPIPath+"/"), "/"), "/")
 	resource := parts[0]
 	if !a.userAccess(w, r, parts) {
 		return
@@ -124,7 +124,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			adminDBError(w, e)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "openai_session", Value: "", Path: "/admin/api", MaxAge: -1, HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: "openai_session", Value: "", Path: a.adminCookiePath(), MaxAge: -1, HttpOnly: true, Secure: a.Config.SecureCookies, SameSite: http.SameSiteStrictMode})
 		writeJSON(w, 200, map[string]bool{"ok": true})
 		return
 	}

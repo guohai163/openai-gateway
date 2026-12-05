@@ -19,7 +19,7 @@ func TestPrivateKeyRevealAndLegacyRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := func(method, path, body string, auth, csrf bool) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/admin/api/"+path, strings.NewReader(body))
+		r := httptest.NewRequest(method, testAdminAPIPath+"/"+path, strings.NewReader(body))
 		if auth {
 			r.AddCookie(&http.Cookie{Name: "openai_session", Value: session})
 		}
@@ -119,7 +119,7 @@ func TestLegacyPrivateKeyRotationCreatesRecoverableKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := func(body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/admin/api/gateway_keys/g1/rotate", strings.NewReader(body))
+		r := httptest.NewRequest("POST", testAdminAPIPath+"/gateway_keys/g1/rotate", strings.NewReader(body))
 		r.AddCookie(&http.Cookie{Name: "openai_session", Value: session})
 		r.Header.Set("X-CSRF-Token", "rotate-csrf")
 		w := httptest.NewRecorder()

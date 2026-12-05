@@ -208,7 +208,7 @@ func TestSiteBackupRestoresKeysUsersOAuthProxiesAndLogs(t *testing.T) {
 		return pool
 	}
 	source, target := newDatabase(), newDatabase()
-	a := &App{DB: source, Config: Config{MasterKey: bytes.Repeat([]byte{1}, 32), AdminUsername: "admin", AdminPassword: "test-password-123", RequestTimeout: time.Minute, ReportTimezone: "Asia/Shanghai"}}
+	a := &App{DB: source, Config: Config{MasterKey: bytes.Repeat([]byte{1}, 32), AdminUsername: "admin", AdminPassword: "test-password-123", AdminPathPrefix: testAdminPathPrefix, RequestTimeout: time.Minute, ReportTimezone: "Asia/Shanghai"}}
 	if err := a.migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -223,11 +223,11 @@ func TestSiteBackupRestoresKeysUsersOAuthProxiesAndLogs(t *testing.T) {
 			t.Fatal("ordinary user accessed site backup", status)
 		}
 	}
-	if status, _ := request(t, srv.URL, "POST", "/admin/api/backups", "", `{"password":"test-backup-password"}`); status != 401 {
+	if status, _ := request(t, srv.URL, "POST", testAdminAPIPath+"/backups", "", `{"password":"test-backup-password"}`); status != 401 {
 		t.Fatal("backup did not require login", status)
 	}
 	// CSRF remains mandatory for exporting the master key and database.
-	r := httptest.NewRequest("POST", "/admin/api/backups", strings.NewReader(`{"password":"test-backup-password"}`))
+	r := httptest.NewRequest("POST", testAdminAPIPath+"/backups", strings.NewReader(`{"password":"test-backup-password"}`))
 	r.AddCookie(admin.cookie)
 	w := httptest.NewRecorder()
 	a.Handler(nil).ServeHTTP(w, r)
@@ -292,6 +292,9 @@ func TestSiteBackupRestoresKeysUsersOAuthProxiesAndLogs(t *testing.T) {
 	environment, err := os.ReadFile(filepath.Join(output, ".env.restore"))
 	if err != nil || !strings.Contains(string(environment), "MASTER_KEY='"+base64.StdEncoding.EncodeToString(a.Config.MasterKey)+"'") || strings.Contains(string(environment), a.Config.AdminPassword) {
 		t.Fatal("restore configuration lost original master key or reused bootstrap password", err)
+	}
+	if !strings.Contains(string(environment), "ADMIN_PATH_PREFIX='"+testAdminPathPrefix+"'") {
+		t.Fatal("restore configuration lost the console path prefix")
 	}
 	command := exec.Command("pg_restore", "--dbname", target.Config().ConnConfig.Database, "--no-owner", "--no-privileges", "--exit-on-error", "--single-transaction", filepath.Join(output, "database.dump"))
 	command.Env = a.backupDatabaseEnv()

@@ -120,6 +120,13 @@ func (a *App) migrate(ctx context.Context) error {
 	}
 	return tx.Commit(ctx)
 }
+
+const adminAPIPath = "/admin/api"
+
+func (a *App) adminCookiePath() string {
+	return "/" + a.Config.AdminPathPrefix + adminAPIPath
+}
+
 func (a *App) Handler(ui fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -131,13 +138,24 @@ func (a *App) Handler(ui fs.FS) http.Handler {
 		}
 		writeJSON(w, 200, map[string]any{"status": "ok"})
 	})
-	mux.HandleFunc("POST /admin/api/login", a.login)
-	mux.HandleFunc("POST /admin/api/mfa", a.completeMFA)
-	mux.Handle("/admin/api/", a.adminAuth(http.HandlerFunc(a.admin)))
 	mux.Handle("/v1beta/", a.gatewayAuth(http.HandlerFunc(a.proxy)))
 	mux.Handle("/v1/", a.gatewayAuth(http.HandlerFunc(a.proxy)))
-	if ui != nil {
-		mux.Handle("/", http.FileServerFS(ui))
+	if adminPathPrefixPattern.MatchString(a.Config.AdminPathPrefix) {
+		base := "/" + a.Config.AdminPathPrefix
+		admin := http.NewServeMux()
+		admin.HandleFunc("POST "+adminAPIPath+"/login", a.login)
+		admin.HandleFunc("POST "+adminAPIPath+"/mfa", a.completeMFA)
+		admin.HandleFunc(adminAPIPath, http.NotFound)
+		admin.Handle(adminAPIPath+"/", a.adminAuth(http.HandlerFunc(a.admin)))
+		if ui != nil {
+			admin.Handle("/", http.FileServerFS(ui))
+		}
+		console := http.StripPrefix(base, admin)
+		mux.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("Cache-Control", "no-store")
+			console.ServeHTTP(w, r)
+		})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")

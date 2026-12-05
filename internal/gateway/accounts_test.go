@@ -26,7 +26,7 @@ type testSession struct {
 
 func (s testSession) call(t *testing.T, method, path, body string) (int, []byte) {
 	t.Helper()
-	r, _ := http.NewRequest(method, s.server+"/admin/api/"+path, strings.NewReader(body))
+	r, _ := http.NewRequest(method, s.server+testAdminAPIPath+"/"+path, strings.NewReader(body))
 	r.AddCookie(s.cookie)
 	r.Header.Set("X-CSRF-Token", s.csrf)
 	r.Header.Set("Content-Type", "application/json")
@@ -50,7 +50,7 @@ func fixtureSession(t *testing.T, a *App, server, id string) testSession {
 func loginChallenge(t *testing.T, server, email, password string) (map[string]any, *http.Cookie) {
 	t.Helper()
 	raw, _ := json.Marshal(map[string]string{"username": email, "password": password})
-	r, _ := http.NewRequest("POST", server+"/admin/api/login", bytes.NewReader(raw))
+	r, _ := http.NewRequest("POST", server+testAdminAPIPath+"/login", bytes.NewReader(raw))
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -70,14 +70,14 @@ func loginChallenge(t *testing.T, server, email, password string) (map[string]an
 			cookie = c
 		}
 	}
-	if cookie == nil {
-		t.Fatal("missing challenge cookie")
+	if cookie == nil || cookie.Path != testAdminAPIPath {
+		t.Fatal("missing or incorrectly scoped challenge cookie")
 	}
 	return v, cookie
 }
 func finishChallenge(t *testing.T, server string, v map[string]any, cookie *http.Cookie, code string, csrf bool) (int, map[string]any, *http.Cookie) {
 	t.Helper()
-	r, _ := http.NewRequest("POST", server+"/admin/api/mfa", strings.NewReader(fmt.Sprintf(`{"otp":%q}`, code)))
+	r, _ := http.NewRequest("POST", server+testAdminAPIPath+"/mfa", strings.NewReader(fmt.Sprintf(`{"otp":%q}`, code)))
 	r.AddCookie(cookie)
 	if csrf {
 		r.Header.Set("X-CSRF-Token", v["csrf"].(string))
@@ -92,6 +92,9 @@ func finishChallenge(t *testing.T, server string, v map[string]any, cookie *http
 	var session *http.Cookie
 	for _, c := range resp.Cookies() {
 		if c.Name == "openai_session" {
+			if c.Path != testAdminAPIPath {
+				t.Fatal("incorrect session cookie path")
+			}
 			session = c
 		}
 	}
@@ -431,7 +434,7 @@ func TestMFAChallengeExpiryAttemptsAndCredentialReset(t *testing.T) {
 	if status, _, _ := finishChallenge(t, srv.URL, v, c, otpCode(v["secret"].(string), time.Now().Unix()/30), true); status != 401 {
 		t.Fatal("pre-reset challenge accepted")
 	}
-	if status, _ := request(t, srv.URL, "POST", "/admin/api/login", "", fmt.Sprintf(`{"email":%q,"password":%q}`, created["email"], created["password"])); status != 401 {
+	if status, _ := request(t, srv.URL, "POST", testAdminAPIPath+"/login", "", fmt.Sprintf(`{"email":%q,"password":%q}`, created["email"], created["password"])); status != 401 {
 		t.Fatal("old password accepted")
 	}
 	loginChallenge(t, srv.URL, created["email"], reset["password"].(string))
