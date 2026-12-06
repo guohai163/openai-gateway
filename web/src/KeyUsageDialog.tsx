@@ -1,40 +1,37 @@
 import { useEffect, useId, useState } from "react";
 import { Check, Copy, Eye, EyeOff, X } from "lucide-react";
-import { buildCurlExample, exampleModel } from "./key-usage.mjs";
+import {
+  buildCurlExample,
+  exampleModel,
+  getCurlExampleModels,
+} from "./key-usage.mjs";
 
 type Props = {
   name: string;
-  allowedModels: string[];
-  availableModels: string[];
+  keyId: string;
+  api: (path: string, options?: RequestInit) => Promise<any>;
   initialKey?: string;
-  loadKey: (original?: string) => Promise<{ key: string }>;
-  rotateKey: () => Promise<{ key: string }>;
   onClose: () => void;
   t: (key: string) => string;
 };
 
 export function KeyUsageDialog({
   name,
-  allowedModels,
-  availableModels,
+  keyId,
+  api,
   initialKey = "",
-  loadKey,
-  rotateKey,
   onClose,
   t,
 }: Props) {
   const [key, setKey] = useState(initialKey);
-  const [model, setModel] = useState(() => {
-    const permitted = (id: string) =>
-      allowedModels.includes("*") || allowedModels.includes(id);
-    return (
-      (permitted(exampleModel) && availableModels.includes(exampleModel)
-        ? exampleModel
-        : availableModels.find(permitted)) ||
-      allowedModels.find((id) => id !== "*") ||
-      exampleModel
-    );
-  });
+  const [model, setModel] = useState("");
+  const [options, setOptions] = useState<
+    ReturnType<typeof getCurlExampleModels>
+  >([]);
+  const [catalogStatus, setCatalogStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [copyStatus, setCopyStatus] = useState("");
   const [visible, setVisible] = useState(false);
   const [keyLoading, setKeyLoading] = useState(!initialKey);
@@ -42,20 +39,44 @@ export function KeyUsageDialog({
   const [legacy, setLegacy] = useState(false);
   const [rotating, setRotating] = useState(false);
   const id = useId();
-  const permitted =
-    allowedModels.includes("*") || allowedModels.includes(model.trim());
-  const supported = availableModels.includes(model.trim());
-  const options = allowedModels.includes("*") ? availableModels : allowedModels;
-  const commandPreview = buildCurlExample(
-    location.origin,
-    model,
-    visible ? key : "",
-  );
+  const selected = options.find((option) => option.model === model);
+  const commandPreview = selected?.template
+    ? buildCurlExample(
+        location.origin,
+        selected.model,
+        visible ? key : "",
+        selected.template,
+      )
+    : "";
+  const keyPath = `gateway_keys/${keyId}`;
+
+  useEffect(() => {
+    let active = true;
+    setCatalogStatus("loading");
+    api(`${keyPath}/usage_models`)
+      .then(({ data }) => {
+        if (!active) return;
+        const models = getCurlExampleModels(data);
+        const first =
+          models.find((item) => item.model === exampleModel && item.template) ??
+          models.find((item) => item.template) ??
+          models[0];
+        setOptions(models);
+        setModel(first?.model ?? "");
+        setCatalogStatus("ready");
+      })
+      .catch(() => {
+        if (active) setCatalogStatus("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, keyPath, catalogAttempt]);
 
   useEffect(() => {
     if (initialKey) return;
     let active = true;
-    loadKey()
+    api(`${keyPath}/reveal`, { method: "POST", body: "{}" })
       .then((result) => {
         if (active) {
           setKey(result.key);
@@ -74,7 +95,7 @@ export function KeyUsageDialog({
     return () => {
       active = false;
     };
-  }, []);
+  }, [api, keyPath, initialKey]);
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -162,7 +183,10 @@ export function KeyUsageDialog({
                       setKeyLoading(true);
                       setKeyError("");
                       try {
-                        const result = await loadKey(key.trim());
+                        const result = await api(`${keyPath}/reveal`, {
+                          method: "POST",
+                          body: JSON.stringify({ key: key.trim() }),
+                        });
                         setKey(result.key);
                         setLegacy(false);
                       } catch (error) {
@@ -186,7 +210,10 @@ export function KeyUsageDialog({
                       setRotating(true);
                       setKeyError("");
                       try {
-                        const result = await rotateKey();
+                        const result = await api(`${keyPath}/rotate`, {
+                          method: "POST",
+                          body: "{}",
+                        });
                         setKey(result.key);
                         setVisible(true);
                         setLegacy(false);
@@ -208,37 +235,50 @@ export function KeyUsageDialog({
             </label>
             <label>
               {t("model")}
-              <input
+              <select
                 value={model}
-                list={`${id}-models`}
                 autoFocus={!!initialKey}
-                autoComplete="off"
-                spellCheck={false}
+                disabled={catalogStatus !== "ready" || !options.length}
                 onChange={(event) => {
                   setModel(event.target.value);
                   setCopyStatus("");
                 }}
-              />
-              <datalist id={`${id}-models`}>
-                {[...new Set(options)]
-                  .filter((value) => value !== "*")
-                  .map((value) => (
-                    <option key={value} value={value} />
-                  ))}
-              </datalist>
+              >
+                {!options.length && <option value="">—</option>}
+                {options.map(({ model }) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
-          {model.trim() && (!permitted || !supported) && (
-            <p className="usage-model-hint" role="status">
-              {t(!permitted ? "usageModelNotAllowed" : "usageModelNotSynced")}
+          {catalogStatus === "loading" && <p role="status">{t("loading")}</p>}
+          {catalogStatus === "error" && (
+            <p className="usage-model-hint" role="alert">
+              {t("usageCatalogError")}{" "}
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setCatalogAttempt((attempt) => attempt + 1)}
+              >
+                {t("usageCatalogRetry")}
+              </button>
             </p>
           )}
-          {(!visible || !key.trim()) && (
+          {catalogStatus === "ready" && !commandPreview && (
+            <p className="usage-model-hint" role="status">
+              {t(options.length ? "usageNoTemplate" : "usageNoModels")}
+            </p>
+          )}
+          {commandPreview && (!visible || !key.trim()) && (
             <p className="usage-env-hint">{t("usageEnvironmentHint")}</p>
           )}
-          <pre className="usage-code">
-            <code>{commandPreview}</code>
-          </pre>
+          {commandPreview && (
+            <pre className="usage-code">
+              <code>{commandPreview}</code>
+            </pre>
+          )}
           {copyStatus === "error" && (
             <p className="error-hint" role="alert">
               {t("copyCommandFailed")}
@@ -257,11 +297,17 @@ export function KeyUsageDialog({
           <button
             type="button"
             className="primary"
-            disabled={!model.trim()}
+            disabled={catalogStatus !== "ready" || !selected?.template}
             onClick={async () => {
+              if (!selected?.template) return;
               try {
                 await navigator.clipboard.writeText(
-                  buildCurlExample(location.origin, model, key),
+                  buildCurlExample(
+                    location.origin,
+                    selected.model,
+                    key,
+                    selected.template,
+                  ),
                 );
                 setCopyStatus("success");
               } catch {

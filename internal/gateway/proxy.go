@@ -299,13 +299,22 @@ func (a *App) logAttempt(k GatewayKey, u Upstream, r *http.Request, status int, 
 	defer c()
 	a.record(ctx, k, u, r.Method, r.URL.Path, status, code, start, usage, id, attempt, "inference")
 }
+
+const catalogModelID = `CASE WHEN k.platform='gemini' THEN regexp_replace(m.model, '^models/', '') ELSE m.model END`
+
+// Shared by the client model lists and the private-key usage dialog.
+const modelCatalogScope = ` FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id
+ WHERE ` + available + ` AND (cardinality($2::text[])=0 OR k.id=ANY($2::text[]))
+ AND ($1::boolean=false OR EXISTS(SELECT 1 FROM (` + pricedModels + `) p WHERE p.platform=k.platform AND p.model=` + catalogModelID + `))`
+
 func (a *App) listModels(w http.ResponseWriter, r *http.Request, k GatewayKey) {
 	ids := k.UpstreamKeyIDs
 	if ids == nil {
 		ids = []string{}
 	}
 	gemini := r.URL.Path == "/v1beta/models"
-	rows, e := a.DB.Query(r.Context(), `SELECT DISTINCT m.model,m.data FROM models m JOIN upstream_keys k ON k.id=m.upstream_key_id WHERE `+available+` AND (k.platform='gemini')=$3 AND (cardinality($2::text[])=0 OR k.id=ANY($2::text[])) AND NOT EXISTS(SELECT 1 FROM cooldowns c WHERE c.until_at>now() AND c.model IN ('*',m.model) AND c.scope='key' AND c.scope_id=k.id) AND ($1::boolean=false OR EXISTS(SELECT 1 FROM (`+pricedModels+`) p WHERE p.model=CASE WHEN $3 THEN regexp_replace(m.model, '^models/', '') ELSE m.model END AND p.platform=k.platform)) ORDER BY m.model`, k.PricedOnly, ids, gemini)
+	rows, e := a.DB.Query(r.Context(), `SELECT DISTINCT m.model,m.data`+modelCatalogScope+` AND (k.platform='gemini')=$3
+ AND NOT EXISTS(SELECT 1 FROM cooldowns c WHERE c.until_at>now() AND c.model IN ('*',m.model) AND c.scope='key' AND c.scope_id=k.id) ORDER BY m.model`, k.PricedOnly, ids, gemini)
 	if e != nil {
 		writeError(w, 503, "database_unavailable")
 		return

@@ -1,23 +1,149 @@
 export const exampleModel = "gpt-6-luna";
 
+const imagePrompt = "A watercolor painting of an otter sitting on a cloud";
+const bailianImageModels = new Set([
+  "qwen-image-3.0-pro",
+  "qwen-image-3.0",
+  "qwen-image-2.1-pro",
+  "qwen-image-2.1-turbo",
+]);
+const openAICompatiblePaths = {
+  responses: "/v1/responses",
+  chat: "/v1/chat/completions",
+  embeddings: "/v1/embeddings",
+  image: "/v1/images/generations",
+};
+
+/**
+ * @typedef {"responses" | "chat" | "embeddings" | "image" | "gemini" | "geminiImage"} CurlTemplate
+ * @typedef {{model: string, platform: string, methods?: string[], capabilities?: string[]}} CatalogModel
+ */
+
+/** @param {CatalogModel} entry @returns {CurlTemplate | null} */
+function modelTemplate({ model, platform, methods, capabilities }) {
+  if (platform === "gemini") {
+    const id = model.replace(/^models\//, "");
+    if (!/^[a-z0-9][a-zA-Z0-9_.-]*$/.test(id)) return null;
+    if (methods?.length && !methods.includes("generateContent")) return null;
+    if (/^gemini-.*-image(?:-|$)/.test(id)) return "geminiImage";
+    if (
+      /^gemini-(?:embedding|robotics)(?:-|$)|-(?:tts|live|audio|deep-research|computer-use)(?:-|$)/.test(
+        id,
+      )
+    )
+      return null;
+    return methods?.includes("generateContent") || /^gemini-/.test(id)
+      ? "gemini"
+      : null;
+  }
+
+  if (platform === "bailian") {
+    if (bailianImageModels.has(model)) return "image";
+    if (capabilities?.length) {
+      if (capabilities.includes("TR")) return "embeddings";
+      return capabilities.includes("TG") ? "chat" : null;
+    }
+    // Previously synced catalogs may contain only the model ID.
+    if (/^text-embedding-v\d+$|^qwen[\d.]+-text-embedding(?:-|$)/.test(model))
+      return "embeddings";
+    if (/-(?:tts|asr|realtime|audio|translate)(?:-|$)/.test(model)) return null;
+    return /^(?:qwen(?:[\d.]+)?-(?:turbo|plus|max|flash|coder)(?:-|$)|deepseek-(?:v\d|r\d))/.test(
+      model,
+    )
+      ? "chat"
+      : null;
+  }
+
+  if (platform === "openai") {
+    if (/^text-embedding-/.test(model)) return "embeddings";
+    if (
+      /^(?:gpt-image-|dall-e-[23](?:-|$))/.test(model) ||
+      model === "chatgpt-image-latest"
+    )
+      return "image";
+    const id = model.startsWith("ft:") ? model.split(":")[1] : model;
+    if (
+      /(?:^|-)(?:audio|transcribe|tts|realtime|instruct|deep-research|search)(?:-|$)/.test(
+        id,
+      )
+    )
+      return null;
+    if (/^(?:gpt-3\.5-turbo(?:-|$)|chat-latest$)/.test(id)) return "chat";
+    if (/^(?:gpt-[4-9]|o[1-9])(?:[.-]|$)/.test(id)) return "responses";
+  }
+  return null;
+}
+
+/** @param {CatalogModel[]} rows */
+export function getCurlExampleModels(rows) {
+  /** @type {Map<string, Set<CurlTemplate | null>>} */
+  const byModel = new Map();
+  for (const entry of rows) {
+    const model =
+      entry.platform === "gemini"
+        ? `models/${entry.model.replace(/^models\//, "")}`
+        : entry.model;
+    if (!byModel.has(model)) byModel.set(model, new Set());
+    byModel.get(model)?.add(modelTemplate(entry));
+  }
+  return Array.from(byModel, ([model, templates]) => {
+    if (templates.size === 1) return { model, template: [...templates][0] };
+    // OpenAI and Bailian share the /v1 pool. Plain chat works for either
+    // provider when they both offer the same conversational model ID.
+    const sharedChat =
+      templates.size === 2 &&
+      templates.has("responses") &&
+      templates.has("chat") &&
+      !/-(?:codex|pro)(?:-|$)/.test(model);
+    return {
+      model,
+      template: sharedChat ? /** @type {const} */ ("chat") : null,
+    };
+  });
+}
+
 function shellQuote(value) {
   return "'" + String(value).replaceAll("'", "'\\''") + "'";
 }
 
-export function buildCurlExample(origin, model = exampleModel, key = "") {
+/** @param {string} origin @param {string} model @param {string} key @param {CurlTemplate} template */
+export function buildCurlExample(origin, model, key, template) {
   const id = model.trim();
-  const gemini = /^(?:models\/|gemini-)/.test(id);
+  const gemini = template === "gemini" || template === "geminiImage";
   const path = gemini
     ? `/v1beta/models/${encodeURIComponent(id.replace(/^models\//, ""))}:generateContent`
-    : "/v1/responses";
+    : openAICompatiblePaths[template];
   const endpoint = origin.replace(/\/$/, "") + path;
   const header = gemini ? "X-Goog-Api-Key: " : "Authorization: Bearer ";
   const authorization = key.trim()
     ? shellQuote(header + key.trim())
     : `"${header}$GATEWAY_API_KEY"`;
-  const payload = gemini
-    ? { contents: [{ parts: [{ text: "hi" }] }] }
-    : { model: id, input: "hi" };
+  let payload;
+  switch (template) {
+    case "chat":
+      payload = { model: id, messages: [{ role: "user", content: "hi" }] };
+      break;
+    case "image":
+      payload = { model: id, prompt: imagePrompt };
+      break;
+    case "gemini":
+      payload = { contents: [{ parts: [{ text: "hi" }] }] };
+      break;
+    case "geminiImage":
+      payload = {
+        contents: [
+          {
+            parts: [
+              { text: `Generate an image of ${imagePrompt.toLowerCase()}` },
+            ],
+          },
+        ],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+      };
+      break;
+    default:
+      payload = { model: id, input: "hi" };
+  }
   const body = JSON.stringify(payload, null, 2);
   return [
     `curl --request POST ${shellQuote(endpoint)} \\`,

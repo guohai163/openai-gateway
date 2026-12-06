@@ -666,16 +666,16 @@ export const messages = {
     keyDeleted: "Private key deleted",
     not_found: "Resource not found or already deleted.",
     usageIntro:
-      "Send hi with curl from an IP allowed by this key. The gateway address is filled in automatically; you can change the model below.",
+      "Choose a model, then run its curl example from an IP address allowed by this key.",
     usagePrivateKey: "Private API key",
     usageKeyHint:
       "The saved key is filled in automatically. Reveal or copy it here; closing the dialog clears it from this view.",
     usageEnvironmentHint:
       "To run the example with an environment variable, set GATEWAY_API_KEY in your terminal first.",
-    usageModelNotAllowed:
-      "This key does not allow this model. Choose an authorized model or update the key’s permissions.",
-    usageModelNotSynced:
-      "This model ID is not in the synced upstream catalog. Check the ID or choose a synced model.",
+    usageCatalogError: "Couldn’t load the models available to this key.",
+    usageCatalogRetry: "Try again",
+    usageNoModels: "No models are currently available to this key.",
+    usageNoTemplate: "A curl example is not yet available for this model.",
     copyCommand: "Copy curl command",
     copyCommandFailed: "Copy failed. Select and copy the command manually.",
     secure: "Credentials encrypted at rest",
@@ -1407,16 +1407,16 @@ export const messages = {
     keyDeleted: "私有密钥已删除",
     not_found: "资源不存在或已删除。",
     usageIntro:
-      "请从 IP 白名单允许的设备使用 curl 发送 hi。示例自动使用当前网关地址，可在下方修改模型。",
+      "选择模型后，请在此密钥的 IP 白名单允许的设备上运行对应的 curl 示例。",
     usagePrivateKey: "私有 API 密钥",
     usageKeyHint:
       "已自动填写保存的密钥，可点击查看或复制，关闭弹层即清除本次展示。",
     usageEnvironmentHint:
       "如需使用环境变量运行示例，请先在终端设置 GATEWAY_API_KEY。",
-    usageModelNotAllowed:
-      "此密钥未授权该模型，请选择已授权模型，或先修改密钥权限。",
-    usageModelNotSynced:
-      "上游模型列表暂未包含此模型 ID，请核对拼写或选择已同步模型。",
+    usageCatalogError: "加载此密钥的可用模型失败。",
+    usageCatalogRetry: "重试",
+    usageNoModels: "此密钥当前没有可用模型。",
+    usageNoTemplate: "此模型暂未提供 curl 示例。",
     copyCommand: "复制 curl 命令",
     copyCommandFailed: "复制失败，请选中命令后手动复制。",
     secure: "凭据已加密存储",

@@ -157,6 +157,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 3 {
+		if resource == "gateway_keys" && parts[2] == "usage_models" && r.Method == http.MethodGet {
+			a.keyUsageModels(w, r, parts[1])
+			return
+		}
 		if resource == "upstream_keys" && parts[2] == "test" && r.Method == http.MethodPost {
 			a.testUpstreamKey(w, r, parts[1])
 			return

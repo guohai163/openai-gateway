@@ -452,7 +452,6 @@ function App() {
         setNewKeyInfo({
           id: v.id,
           name: input.name,
-          models: input.models || ["*"],
         });
         setCopied(false);
       }
@@ -1581,21 +1580,9 @@ function App() {
         <KeyUsageDialog
           key={usage.id}
           name={usage.name || t("gateway_keys")}
-          allowedModels={usage.models || ["*"]}
-          availableModels={models.map((row) => row.model)}
+          keyId={usage.id}
+          api={api}
           initialKey={usage.initialKey}
-          loadKey={(original) =>
-            api(`gateway_keys/${usage.id}/reveal`, {
-              method: "POST",
-              body: JSON.stringify(original ? { key: original } : {}),
-            })
-          }
-          rotateKey={() =>
-            api(`gateway_keys/${usage.id}/rotate`, {
-              method: "POST",
-              body: "{}",
-            })
-          }
           onClose={() => setUsage(null)}
           t={t}
         />
