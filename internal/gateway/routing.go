@@ -85,7 +85,11 @@ func (a *App) keyCandidates(ctx context.Context, model, pin string, key GatewayK
 	if ids == nil {
 		ids = []string{}
 	}
-	rows, e := a.DB.Query(ctx, selectUpstream+`WHERE `+available+` AND ($2='' OR k.id=$2) AND (cardinality($3::text[])=0 OR k.id=ANY($3::text[])) AND ($5='' OR (k.platform='gemini')=($5='gemini')) AND EXISTS(SELECT 1 FROM models m WHERE m.upstream_key_id=k.id AND (m.model=$1 OR ($5='gemini' AND m.model='models/'||$1))) AND NOT EXISTS(SELECT 1 FROM cooldowns c WHERE c.until_at>now() AND c.model IN ('*',$1,CASE WHEN $5='gemini' THEN 'models/'||$1 ELSE $1 END) AND c.scope='key' AND c.scope_id=k.id) AND ($4::boolean=false OR EXISTS(SELECT 1 FROM (`+pricedModels+`) p WHERE p.platform=k.platform AND p.model=$1)) ORDER BY k.id`, model, pin, ids, key.PricedOnly, protocol)
+	rows, e := a.DB.Query(ctx, selectUpstream+`WHERE `+available+` AND ($2='' OR k.id=$2) AND (cardinality($3::text[])=0 OR k.id=ANY($3::text[]))
+ AND CASE $5 WHEN '' THEN true WHEN 'gemini' THEN k.platform='gemini' WHEN 'openai_only' THEN k.platform='openai' ELSE k.platform<>'gemini' END
+ AND EXISTS(SELECT 1 FROM models m WHERE m.upstream_key_id=k.id AND (m.model=$1 OR ($5='gemini' AND m.model='models/'||$1)))
+ AND NOT EXISTS(SELECT 1 FROM cooldowns c WHERE c.until_at>now() AND c.model IN ('*',$1,CASE WHEN $5='gemini' THEN 'models/'||$1 ELSE $1 END) AND c.scope='key' AND c.scope_id=k.id)
+ AND ($4::boolean=false OR EXISTS(SELECT 1 FROM (`+pricedModels+`) p WHERE p.platform=k.platform AND p.model=$1)) ORDER BY k.id`, model, pin, ids, key.PricedOnly, protocol)
 	if e != nil {
 		return nil, e
 	}

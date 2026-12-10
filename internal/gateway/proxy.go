@@ -15,6 +15,8 @@ import (
 )
 
 const maxBody = 32 << 20
+const moderationPath = "/v1/moderations"
+const defaultModerationModel = "omni-moderation-latest"
 
 func (a *App) proxyRequest(w http.ResponseWriter, r *http.Request) {
 	k := r.Context().Value(keyContext).(GatewayKey)
@@ -54,6 +56,35 @@ func (a *App) proxyRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		defer imageBody.close()
 		model, serviceTier = imageBody.model, imageBody.tier
+	} else if r.Method == "POST" && path == moderationPath {
+		var err error
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			writeError(w, 413, "request_too_large")
+			return
+		}
+		protocol = "openai_only"
+		var payload map[string]json.RawMessage
+		if json.Unmarshal(body, &payload) != nil || payload == nil {
+			writeError(w, 400, "invalid_json")
+			return
+		}
+		var requested *string
+		if raw := payload["model"]; raw != nil && json.Unmarshal(raw, &requested) != nil {
+			writeError(w, 400, "invalid_json")
+			return
+		}
+		model = defaultModerationModel
+		if requested != nil {
+			model = *requested
+		}
+		if model == "" {
+			writeError(w, 400, "model_required")
+			return
+		}
+		// Forward exactly one model field, using the same value checked by the gateway.
+		payload["model"], _ = json.Marshal(model)
+		body, _ = json.Marshal(payload)
 	} else if r.Method == "POST" && (path == "/v1/chat/completions" || path == "/v1/embeddings" || path == "/v1/responses") {
 		var e error
 		body, e = io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))

@@ -6,7 +6,7 @@
 
 ![AI Gateway project icon](web/public/openai-icon.png)
 
-最新版本：[v1.32.1](https://github.com/guohai163/openai-gateway/releases/tag/v1.32.1) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.32.1`。
+最新版本：[v1.33.0](https://github.com/guohai163/openai-gateway/releases/tag/v1.33.0) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.33.0`。
 
 Go + PostgreSQL 实现的 OpenAI 兼容私有网关，带中英文管理后台。客户端只接触网关私有 Key；上游可选择 OpenAI 官方或阿里云百炼。
 
@@ -251,6 +251,7 @@ curl https://ai.example.com/v1/responses \
 | `GET /v1/models` | 私有权限与当前可调度模型交集 |
 | `POST /v1/chat/completions` | JSON / SSE |
 | `POST /v1/embeddings` | JSON |
+| `POST /v1/moderations` | OpenAI 文本和图片内容审核，默认模型 `omni-moderation-latest` |
 | `POST /v1/images/generations` | JSON / SSE，图片生成 |
 | `POST /v1/images/edits` | JSON 图片引用或 multipart 文件上传 / SSE，图片编辑 |
 | `POST /v1/responses` | JSON / SSE，支持 `previous_response_id` |
@@ -260,6 +261,17 @@ curl https://ai.example.com/v1/responses \
 | `GET /healthz` | 数据库健康检查 |
 
 文本接口请求及非流式响应上限 32 MiB，单 SSE 事件上限 8 MiB。Images 接口请求、非流式响应及单 SSE 事件上限分别为 **128 MiB**；此限制针对整个请求，不是每张图片，多个文件合计也需在限制内。图片上传使用权限为 `0600` 的临时文件缓冲，以便在上游明确拒绝后换 Key 重试，请求结束即删除；不会保存到 PostgreSQL。前置 Nginx 需设置 `client_max_body_size 128m`，参考 `deploy/` 示例。客户端断开会取消上游请求。代理不会解析并重写模型输出；仅旁读 ID、usage 和结构化错误。为保持最小权限，不开放 Files、Batch、Conversations 管理或 WebSocket。
+
+### 内容审核
+
+客户端使用网关私有 Key 调用 `POST /v1/moderations`。`omni-moderation-latest` 接受文本、文本数组或包含 `text` 和 `image_url` 的输入数组，网关原样返回上游的审核结果。模型需出现在已同步的 OpenAI 上游模型目录中，并对私有 Key 授权。普通用户的密钥仍要求定价已同步，可在「模型定价」中同步 OpenAI 官方价格以导入该免费模型。
+
+```sh
+curl https://ai.example.com/v1/moderations \
+  -H "Authorization: Bearer $GATEWAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"omni-moderation-latest","input":"A quiet garden"}'
+```
 
 ### 图片生成与编辑
 

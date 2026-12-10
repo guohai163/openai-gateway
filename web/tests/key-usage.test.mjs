@@ -86,6 +86,11 @@ test("catalog model type chooses the endpoint, auth header and minimal payload",
       body: { model: "text-embedding-3-small", input: "hi" },
     },
     {
+      entry: { model: "omni-moderation-latest", platform: "openai" },
+      path: "/v1/moderations",
+      body: { model: "omni-moderation-latest", input: "hi" },
+    },
+    {
       entry: {
         model: "qwen3.7-text-embedding",
         platform: "bailian",
@@ -172,6 +177,8 @@ test("deduplicates catalog aliases and chooses a common route for shared model I
     getCurlExampleModels([
       { model: "gpt-4.1", platform: "openai" },
       { model: "gpt-4.1", platform: "bailian", capabilities: ["TG"] },
+      { model: "omni-moderation-latest", platform: "openai" },
+      { model: "omni-moderation-latest", platform: "bailian" },
       { model: "gemini-3.8-flash", platform: "gemini" },
       {
         model: "models/gemini-3.8-flash",
@@ -181,6 +188,7 @@ test("deduplicates catalog aliases and chooses a common route for shared model I
     ]),
     [
       { model: "gpt-4.1", template: "chat" },
+      { model: "omni-moderation-latest", template: "moderations" },
       { model: "models/gemini-3.8-flash", template: "gemini" },
     ],
   );

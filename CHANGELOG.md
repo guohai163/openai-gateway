@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.33.0 - 2026-12-10
+
+### Added
+
+- 新增 `POST /v1/moderations`，可使用网关私有 Key 调用 OpenAI `omni-moderation-latest` 审核文本和图片。接口沿用现有模型授权和上游调度策略，并返回 OpenAI 的审核结果结构。
+- 私有密钥的「密钥与用法」为支持的 OpenAI 审核模型生成 curl 示例。
+
 ## v1.32.1 - 2026-12-06
 
 ### Fixed

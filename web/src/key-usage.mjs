@@ -7,15 +7,22 @@ const bailianImageModels = new Set([
   "qwen-image-2.1-pro",
   "qwen-image-2.1-turbo",
 ]);
+const openAIModerationModels = new Set([
+  "omni-moderation-latest",
+  "omni-moderation-2024-09-26",
+  "text-moderation-latest",
+  "text-moderation-stable",
+]);
 const openAICompatiblePaths = {
   responses: "/v1/responses",
   chat: "/v1/chat/completions",
   embeddings: "/v1/embeddings",
+  moderations: "/v1/moderations",
   image: "/v1/images/generations",
 };
 
 /**
- * @typedef {"responses" | "chat" | "embeddings" | "image" | "gemini" | "geminiImage"} CurlTemplate
+ * @typedef {"responses" | "chat" | "embeddings" | "moderations" | "image" | "gemini" | "geminiImage"} CurlTemplate
  * @typedef {{model: string, platform: string, methods?: string[], capabilities?: string[]}} CatalogModel
  */
 
@@ -55,6 +62,7 @@ function modelTemplate({ model, platform, methods, capabilities }) {
   }
 
   if (platform === "openai") {
+    if (openAIModerationModels.has(model)) return "moderations";
     if (/^text-embedding-/.test(model)) return "embeddings";
     if (
       /^(?:gpt-image-|dall-e-[23](?:-|$))/.test(model) ||
@@ -74,7 +82,10 @@ function modelTemplate({ model, platform, methods, capabilities }) {
   return null;
 }
 
-/** @param {CatalogModel[]} rows */
+/**
+ * @param {CatalogModel[]} rows
+ * @returns {{model: string, template: CurlTemplate | null}[]}
+ */
 export function getCurlExampleModels(rows) {
   /** @type {Map<string, Set<CurlTemplate | null>>} */
   const byModel = new Map();
@@ -87,6 +98,8 @@ export function getCurlExampleModels(rows) {
     byModel.get(model)?.add(modelTemplate(entry));
   }
   return Array.from(byModel, ([model, templates]) => {
+    // Moderations routes only to OpenAI, even when another provider lists the ID.
+    if (templates.has("moderations")) return { model, template: "moderations" };
     if (templates.size === 1) return { model, template: [...templates][0] };
     // OpenAI and Bailian share the /v1 pool. Plain chat works for either
     // provider when they both offer the same conversational model ID.
@@ -97,7 +110,7 @@ export function getCurlExampleModels(rows) {
       !/-(?:codex|pro)(?:-|$)/.test(model);
     return {
       model,
-      template: sharedChat ? /** @type {const} */ ("chat") : null,
+      template: sharedChat ? "chat" : null,
     };
   });
 }
