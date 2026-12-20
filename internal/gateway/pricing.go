@@ -41,14 +41,15 @@ type modelPrice struct {
 
 var decimalPrice = regexp.MustCompile(`^\$([0-9]+(?:\.[0-9]{1,10})?)$`)
 var modelIdentifier = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]*$`)
-var contextThreshold = regexp.MustCompile(`(?i)long context:\s*>\s*([0-9]+(?:\.[0-9]+)?)\s*([km]?)\s*input tokens`)
+var contextThreshold = regexp.MustCompile(`(?i)long context:\s*>\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+(?:\.[0-9]+)?)\s*([km]?)\s*input tokens`)
+var contextThresholdProse = regexp.MustCompile(`(?i)\babove\s+([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+(?:\.[0-9]+)?)\s*([km]?)\s*input tokens,\s*(?:\*\*)?long(?:\*\*)?\s+rates apply\b`)
 var rowThreshold = regexp.MustCompile(`(?i)[<>≤]\s*([0-9]+(?:\.[0-9]+)?)\s*([km])\b`)
 
 func tokenThreshold(m []string) *int64 {
 	if len(m) < 3 {
 		return nil
 	}
-	v, e := strconv.ParseFloat(m[1], 64)
+	v, e := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", ""), 64)
 	if e != nil {
 		return nil
 	}
@@ -63,6 +64,23 @@ func tokenThreshold(m []string) *int64 {
 		return nil
 	}
 	return &n
+}
+
+func globalContextThreshold(markdown string) *int64 {
+	var threshold *int64
+	for _, pattern := range []*regexp.Regexp{contextThreshold, contextThresholdProse} {
+		for _, match := range pattern.FindAllStringSubmatch(markdown, -1) {
+			n := tokenThreshold(match)
+			if n == nil {
+				continue
+			}
+			if threshold != nil && *n != *threshold {
+				return nil
+			}
+			threshold = n
+		}
+	}
+	return threshold
 }
 func parsePrice(s string) (*string, bool) {
 	s = strings.TrimSpace(strings.ReplaceAll(s, ",", ""))
@@ -108,14 +126,7 @@ func parseOpenAIPricing(markdown string) ([]modelPrice, error) {
 	if !strings.Contains(markdown, "# Pricing") {
 		return nil, errors.New("pricing_format_changed")
 	}
-	globalThreshold := tokenThreshold(contextThreshold.FindStringSubmatch(markdown))
-	for _, m := range contextThreshold.FindAllStringSubmatch(markdown, -1) {
-		n := tokenThreshold(m)
-		if globalThreshold != nil && n != nil && *n != *globalThreshold {
-			globalThreshold = nil
-			break
-		}
-	}
+	globalThreshold := globalContextThreshold(markdown)
 	standard := false
 	imageGeneration := false
 	previousImageModel := ""

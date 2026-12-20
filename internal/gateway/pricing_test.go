@@ -89,7 +89,7 @@ Standard
 ### Ultrafast promotion pricing data
 | Model | Input | Output |
 | gpt-6.2-sol | $6.00 | $30.00 |
-Short context: ≤272K input tokens. Long context: >272K input tokens.
+Above 272,000 input tokens, Long rates apply to all input and output tokens in that request.
 
 Multimodal models
 Images
@@ -159,6 +159,42 @@ func TestPricingParserRejectsChangedOrConflictingSource(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAIPricingProseContextThreshold(t *testing.T) {
+	const oldRule = "Short context: ≤272K input tokens. Long context: >272K input tokens."
+	const newRule = "Above 272,000 input tokens, Long rates apply to all input and output tokens in that request."
+	for _, tc := range []struct {
+		name string
+		rule string
+		want bool
+	}{
+		{"prose", newRule, true},
+		{"consistent rules", oldRule + "\n" + newRule, true},
+		{"conflicting rules", oldRule + "\n" + strings.ReplaceAll(newRule, "272,000", "128,000"), false},
+		{"unrelated threshold", "Above 272,000 input tokens, compression is enabled.", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := strings.Replace(priceFixture, oldRule, tc.rule, 1)
+			prices, err := parseOpenAIPricing(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range prices {
+				if p.Model == "model-long" {
+					if tc.want && (p.LongPolicy != "tiered" || p.Threshold == nil || *p.Threshold != 272000) {
+						t.Fatalf("expected tiered pricing at 272,000 tokens, got %+v", p)
+					}
+					if !tc.want && (p.LongPolicy != "unknown" || p.Threshold != nil) {
+						t.Fatalf("expected unresolved threshold, got %+v", p)
+					}
+					return
+				}
+			}
+			t.Fatal("model-long was omitted")
+		})
+	}
+}
+
 func TestLivePricingSnapshot(t *testing.T) {
 	path := os.Getenv("TEST_PRICING_SNAPSHOT")
 	if path == "" {
