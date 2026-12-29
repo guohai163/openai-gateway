@@ -843,6 +843,10 @@ tbody tr:hover {
 .resource-name small:empty {
   display: none;
 }
+.resource-name .previous-key {
+  color: var(--warning);
+  line-height: 1.6;
+}
 .model-tags {
   max-width: 290px;
 }
@@ -871,11 +875,13 @@ tbody tr:hover {
   background: var(--warning);
 }
 .badge.blocked,
+.badge.keyExpired,
 .badge.invalid {
   color: var(--danger);
   background: var(--danger-bg);
 }
 .badge.blocked i,
+.badge.keyExpired i,
 .badge.invalid i {
   background: var(--danger);
 }
@@ -1156,6 +1162,38 @@ dialog.oauth-test-modal::backdrop { background: rgba(0, 0, 0, .45); }
 }
 .modal form > .alert {
   margin: 20px 22px 0;
+}
+.key-expiry {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.key-expiry small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+dialog.key-rotation-modal {
+  width: min(520px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--text);
+}
+.key-rotation-modal::backdrop {
+  background: var(--overlay);
+}
+.key-rotation-modal .eyebrow {
+  overflow-wrap: anywhere;
+}
+.key-rotation-modal p {
+  font-size: 13px;
+}
+.key-rotation-modal .alert {
+  margin: 0;
+}
+.key-rotation-hint {
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 .modal-footer {
   position: sticky;

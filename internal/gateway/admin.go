@@ -177,6 +177,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			a.rotateGatewayKey(w, r, parts[1])
 			return
 		}
+		if resource == "gateway_keys" && parts[2] == "revoke_previous" && r.Method == "POST" {
+			a.revokePreviousGatewayKey(w, r, parts[1])
+			return
+		}
 		if resource == "upstream_keys" && parts[2] == "model_catalog" && r.Method == "GET" {
 			var b []byte
 			err := a.DB.QueryRow(r.Context(), "SELECT json_build_object('catalog',model_catalog,'synced_at',model_synced_at) FROM upstream_keys WHERE id=$1 AND deleted_at IS NULL", parts[1]).Scan(&b)
@@ -444,8 +448,6 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 			return
 		}
 		var cidrs, models any
-		var expiry any
-		changeExpiry := in.ExpiresInDays != nil
 		if in.CIDRs != nil {
 			parsed, err := parseCIDRs(*in.CIDRs)
 			// Restrictions follow the owner, even when an administrator edits.
@@ -511,17 +513,18 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 		} else if create {
 			models = []string{"*"}
 		}
-		if create && in.ExpiresInDays == nil {
-			writeError(w, 400, "expiry_required")
-			return
-		}
-		if in.ExpiresInDays != nil {
-			days := *in.ExpiresInDays
-			if days != 30 && days != 90 && days != 120 {
+		if create {
+			if in.ExpiresInDays == nil {
+				writeError(w, 400, "expiry_required")
+				return
+			}
+			if !validGatewayKeyDays(*in.ExpiresInDays) {
 				writeError(w, 400, "invalid_expiry")
 				return
 			}
-			expiry = time.Now().UTC().Add(time.Duration(days) * 24 * time.Hour)
+		} else if in.ExpiresInDays != nil {
+			writeError(w, 400, "key_rotation_required")
+			return
 		}
 		keyTx, e = a.DB.Begin(ctx)
 		if e != nil {
@@ -609,6 +612,7 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 			writer = keyTx
 		}
 		if create {
+			expiry := time.Now().UTC().Add(time.Duration(*in.ExpiresInDays) * 24 * time.Hour)
 			token = gatewayKeyPrefix + randomToken(32)
 			var secret []byte
 			secret, e = seal(a.Config.MasterKey, token)
@@ -616,7 +620,11 @@ func (a *App) saveResource(w http.ResponseWriter, r *http.Request, resource, id 
 				tag, e = writer.Exec(ctx, "INSERT INTO gateway_keys(id,name,token_hash,prefix,enabled,models,cidrs,expires_at,secret,store_input,store_output,user_id,routing_mode,upstream_key_ids,prompt_cache_mode,prompt_cache_ttl,note) VALUES($1,$2,$3,$4,$5,$6,$7::cidr[],$8,$9,coalesce($10,false),coalesce($11,false),$12,$13,$14,$15,$16,coalesce($17,''))", id, name, hash(token), token[:len(gatewayKeyPrefix)+8], enabled(in.Enabled), models, cidrs, expiry, secret, in.StoreInput, in.StoreOutput, keyOwner(r), mode, ids, cacheMode, cacheTTL, in.Note)
 			}
 		} else {
-			tag, e = writer.Exec(ctx, "UPDATE gateway_keys SET name=coalesce(nullif($2,''),name),enabled=coalesce($3,enabled),models=coalesce($4,models),cidrs=coalesce($5::cidr[],cidrs),expires_at=CASE WHEN $6 THEN $7::timestamptz ELSE expires_at END,store_input=coalesce($8,store_input),store_output=coalesce($9,store_output),routing_started_at=CASE WHEN routing_mode<>$10 OR upstream_key_ids<>$11::text[] THEN now() ELSE routing_started_at END,routing_mode=$10,upstream_key_ids=$11,prompt_cache_mode=$12,prompt_cache_ttl=$13,note=coalesce($14,note) WHERE id=$1 AND deleted_at IS NULL", id, name, in.Enabled, models, cidrs, changeExpiry, expiry, in.StoreInput, in.StoreOutput, mode, ids, cacheMode, cacheTTL, in.Note)
+			tag, e = writer.Exec(ctx, `UPDATE gateway_keys SET name=coalesce(nullif($2,''),name),enabled=coalesce($3,enabled),
+ models=coalesce($4,models),cidrs=coalesce($5::cidr[],cidrs),store_input=coalesce($6,store_input),store_output=coalesce($7,store_output),
+ routing_started_at=CASE WHEN routing_mode<>$8 OR upstream_key_ids<>$9::text[] THEN now() ELSE routing_started_at END,
+ routing_mode=$8,upstream_key_ids=$9,prompt_cache_mode=$10,prompt_cache_ttl=$11,note=coalesce($12,note)
+ WHERE id=$1 AND deleted_at IS NULL`, id, name, in.Enabled, models, cidrs, in.StoreInput, in.StoreOutput, mode, ids, cacheMode, cacheTTL, in.Note)
 		}
 	default:
 		writeError(w, 404, "not_found")
@@ -726,7 +734,8 @@ func (a *App) deleteGatewayKey(w http.ResponseWriter, r *http.Request, id string
 	defer tx.Rollback(ctx)
 	// Destroy the original credential hash as well as disabling the key, so an
 	// accidental enable or rollback to an older binary cannot restore the token.
-	tag, err := tx.Exec(ctx, "UPDATE gateway_keys SET enabled=false,deleted_at=now(),token_hash=$2,secret=NULL WHERE id=$1 AND deleted_at IS NULL", id, hash(randomToken(32)))
+	tag, err := tx.Exec(ctx, `UPDATE gateway_keys SET enabled=false,deleted_at=now(),token_hash=$2,secret=NULL,
+ previous_token_hash=NULL,previous_prefix=NULL,previous_expires_at=NULL WHERE id=$1 AND deleted_at IS NULL`, id, hash(randomToken(32)))
 	if err != nil {
 		adminDBError(w, err)
 		return

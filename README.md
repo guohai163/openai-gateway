@@ -6,7 +6,7 @@
 
 ![AI Gateway project icon](web/public/openai-icon.png)
 
-最新版本：[v1.33.0](https://github.com/guohai163/openai-gateway/releases/tag/v1.33.0) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.33.0`。
+最新版本：[v1.34.0](https://github.com/guohai163/openai-gateway/releases/tag/v1.34.0) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.34.0`。
 
 Go + PostgreSQL 实现的 OpenAI 兼容私有网关，带中英文管理后台。客户端只接触网关私有 Key；上游可选择 OpenAI 官方或阿里云百炼。
 
@@ -16,7 +16,7 @@ Go + PostgreSQL 实现的 OpenAI 兼容私有网关，带中英文管理后台�
 - 独立的 ChatGPT OAuth 授权菜单：多账户接入、模型列表、Token 加密存储和自动续期；支持选择模型发送测试请求。
 - 按可用模型轮询上游 Key，明确拒绝时最多尝试 3 个不同 Key。
 - 多用户系统：管理员及普通用户；全员密码＋TOTP 登录，管理员创建账号并生成一次性展示的 14 位初始密码。
-- 私有 Key 独立 IPv4/IPv6/CIDR 白名单、模型权限、到期与撤销；普通用户最多 3 个，只能使用有效定价模型、查看自己的密钥和调用情况。
+- 私有 Key 支持独立 IP 白名单、模型权限、到期与撤销。[轮换密钥](#私有密钥轮换)时可让新旧密钥同时生效，方便客户端分批更新。普通用户最多 3 个，只能使用有效定价模型、查看自己的密钥和调用情况。
 - Chat Completions、Embeddings、Responses 和 SSE；Responses 资源归属及多轮上下文持久化绑定。
 - 按上游 Key 记录额度阻断、认证错误与限流，支持定时小额探测自动恢复。
 - AES-256-GCM 加密上游凭据、私有 Key 和 TOTP 密钥；私有 Key 另存 SHA-256 哈希用于认证，管理员或所属用户可回显；密码 bcrypt；服务端会话、CSRF、登录限速与 OTP 防重放。
@@ -228,7 +228,7 @@ docker compose down
 
 私有密钥操作栏的“密钥与用法”和新密钥弹窗的“如何使用”打开同一个用法弹层。弹层自动填入密钥和当前网关地址，从当前私钥允许且可调度的模型中生成文本、向量或图片生成的 curl 示例。默认选择 `gpt-6-luna`，不可用时优先选择有示例的模型。没有适用模板的模型会显示提示。密钥默认隐藏，点击眼睛图标可在输入框和示例中查看，也可直接复制密钥或完整命令。请从 IP 白名单允许的设备执行命令。既有旧前缀密钥仍可正常认证。
 
-升级前只保存了哈希的旧私有 Key 无法从数据库还原。旧 Key 下次通过认证及 IP 白名单检查时，会自动补存 AES-GCM 加密副本；也可在“密钥与用法”中粘贴原密钥并点击“验证并保存原密钥”。如果原密钥已经丢失，点击“重新生成密钥”会原子撤销旧密钥并生成新的可回显密钥；客户端需要改用新密钥。删除私有 Key 会同时清除加密副本。
+早期版本只保存了哈希的私有 Key 无法直接回显。下次通过认证及 IP 白名单检查时，网关会自动补存 AES-GCM 加密副本。也可在“密钥与用法”中粘贴原密钥并点击“验证并保存原密钥”。如果原密钥已经丢失且尚未过期，点击“重新生成密钥”会立即撤销原密钥，生成的新密钥沿用原到期时间。如需续期或分批切换，请使用“轮换密钥”。
 
 `0.0.0.0/32` 只允许来源地址恰好为 `0.0.0.0` 的请求，并不表示全部地址。允许所有 IPv4 地址使用 `0.0.0.0/0`，所有 IPv6 地址使用 `::/0`，也可填写实际来源 IP 或网段；两种地址族分别匹配。认证成功但白名单拒绝时，错误响应的 `error.client_ip` 返回网关识别到的来源 IP，便于核对。
 
@@ -243,6 +243,18 @@ curl https://ai.example.com/v1/responses \
 ```
 
 不要将上游普通 Key 发给客户端。调用者自带的组织/项目认证头不会传给上游。
+
+### 私有密钥轮换
+
+**请在到期前轮换**，给客户端留出更新时间。已过期的密钥也可以轮换，只有新密钥能通过认证。
+
+1. 在 **私有密钥 → 轮换密钥** 选择新密钥有效期（30、90、120 天）和旧密钥过渡期（立即停用、1 小时、24 小时、3 天或 7 天，默认 24 小时）。新密钥从轮换时开始计时。旧密钥在过渡期结束或原到期时间到达时失效，以较早者为准。例如旧密钥还剩 2 小时，选择 24 小时也只能并行使用 2 小时。
+2. 确认后，在“密钥与用法”中复制新密钥，逐个更新客户端的 API Key，网关地址保持不变。列表会显示旧密钥前缀和实际截止时间。回显和复制只提供当前密钥，旧密钥仅保留认证哈希和过渡信息。
+3. 验证所有客户端都已切换后，可点击 **停用旧密钥** 提前结束过渡。每条记录最多同时有两个有效密钥，过渡结束后才能再次轮换。
+
+新旧密钥共用同一条记录，继承相同的 IP 白名单、模型权限、上游调度、预算、并发限制、历史用量与 Responses 归属。轮换不增加普通用户的密钥计数。停用整条记录、停用所属用户或删除记录会同时阻止两个密钥的新请求。
+
+升级时自动执行 `029_gateway_key_rotation.sql`，已有密钥和到期时间保持不变。多实例部署请在所有实例升级后再首次轮换，旧版本只识别当前密钥。使用管理 API 续期的脚本需改用下方的 `POST /gateway_keys/{id}/rotate` 并将新密钥更新到客户端。
 
 ## API
 
@@ -312,11 +324,14 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 - `GET, POST /upstream_keys|gateway_keys`；`PATCH /{resource}/{id}` 修改名称、启停及对应权限。上游密钥明文不可修改，需要创建新资源进行轮换；新建上游 Key 支持 `platform` 为 `openai`（默认）、`bailian` 或 `gemini`，并需要填写对应渠道的 API Key。
 - `POST /upstream_keys/{id}/refresh`、`POST /upstream_keys/{id}/reset_auth`、`POST /upstream_keys/{id}/probe`。
 - `GET /upstream_keys/{id}/model_catalog` 返回最近一次成功同步的完整上游模型响应和同步时间；也可在上游密钥列表点击模型数量查看。
-- 私有 Key 使用 `models` 数组设置模型权限；管理员的 `["*"]` 表示全部当前及未来可用模型，普通用户的 `["*"]` 仅表示全部当前及未来具有有效完整定价的模型。新建必须传入整数 `expires_in_days`（30、90、120），不再接受任意 `expires_at`。编辑时省略 `expires_in_days` 保持现有到期时间，传入档位则从当前时间续期；返回的 `expires_at` 仍为服务端计算的实际到期时间。
+- 私有 Key 使用 `models` 数组设置模型权限。管理员的 `["*"]` 表示全部当前及未来可用模型，普通用户的 `["*"]` 仅表示全部当前及未来具有有效完整定价的模型。新建必须传入整数 `expires_in_days`（30、90、120），不接受任意 `expires_at`。编辑时保留现有到期时间，`PATCH` 传入 `expires_in_days` 会返回 `400 key_rotation_required`。
 - `GET /logs|audit`；列表支持 `limit`（1–500）、`offset`。
-- `POST /gateway_keys/{id}/reveal` 在管理员会话及 CSRF 校验后返回明文，响应带 `Cache-Control: no-store`；请求体 `{}`，或 `{"key":"原密钥"}` 验证补录旧密钥。列表只返回 `can_reveal`，不返回哈希或密文。回显和补录操作保存管理审计，不记录密钥值。
-- `POST /gateway_keys/{id}/rotate` 仅用于没有加密副本的旧私有 Key；管理员会话和 CSRF 校验通过后生成新 Key，撤销旧哈希并返回一次明文。响应带 `Cache-Control: no-store`，操作保存管理审计，不记录密钥值。
-- `DELETE /gateway_keys/{id}` 删除私有密钥，要求管理员会话和 CSRF。删除会撤销原凭据、停用并隐藏该密钥，保留历史调用、用量与 Responses 归属；已删除密钥不可通过编辑重新启用。
+- `POST /gateway_keys/{id}/reveal` 传入 `{}` 回显当前密钥，或用 `{"key":"原密钥"}` 验证补录尚未保存加密副本的当前密钥。列表返回 `can_reveal` 和前缀，不返回密钥、哈希或密文。
+- `POST /gateway_keys/{id}/rotate` 传入 `{"current_prefix":"gk-ai-abcdefgh","expires_in_days":90,"grace_hours":24}`。请用列表中当前的 `prefix` 原值。有效期可选 30、90、120 天，过渡期为 0 到 168 的整数小时，0 表示立即撤销旧密钥。返回新密钥 `key`、`prefix`、`expires_at`，以及 `previous_prefix`、`previous_expires_at`。后两项也在列表中提供，无过渡时均为 `null`。过渡中再次轮换返回 `409 key_rotation_in_progress`。空对象 `{}` 仅用于重新生成未过期、没有加密副本的早期密钥，立即撤销旧密钥并保留原到期时间。
+- `POST /gateway_keys/{id}/revoke_previous` 传入 `{"previous_prefix":"gk-ai-abcdefgh"}`，使用列表中的 `previous_prefix` 提前撤销过渡中的旧密钥。轮换或提前撤销时若前缀已变更，返回 `409 key_changed`，请刷新列表核对后再操作。
+- `DELETE /gateway_keys/{id}` 删除私有密钥，撤销新旧凭据并清除加密副本，保留历史调用、用量与 Responses 归属。已删除密钥不可通过编辑重新启用。
+
+以上私有密钥操作需要管理员或所属用户的有效会话，写操作及回显须通过 CSRF 校验。回显、补录、轮换与提前撤销均有审计记录，记录中不含密钥值。响应带 `Cache-Control: no-store`。
 
 网关错误格式：`{"error":{"message":"model_not_allowed","type":"gateway_error","param":null,"code":"model_not_allowed"}}`。客户端应读取稳定的 `error.code`；后台将已知错误映射为所选语言。
 

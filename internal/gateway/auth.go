@@ -259,9 +259,17 @@ func (a *App) gatewayAuth(next http.Handler) http.Handler {
 		}
 		var k GatewayKey
 		var cidrs []string
-		var canReveal bool
+		var needsBackfill bool
 		var keyEnabled, userEnabled, expired bool
-		e := a.DB.QueryRow(r.Context(), `SELECT g.id,g.models,ARRAY(SELECT x::text FROM unnest(g.cidrs) x),g.secret IS NOT NULL,g.name,g.store_input,g.store_output,u.role='user',g.routing_mode,g.upstream_key_ids,g.routing_started_at,g.prompt_cache_mode,g.prompt_cache_ttl,g.enabled,u.enabled,coalesce(g.expires_at<=now(),false) FROM gateway_keys g JOIN users u ON u.id=g.user_id WHERE g.token_hash=$1 AND g.deleted_at IS NULL`, hash(token)).Scan(&k.ID, &k.Models, &cidrs, &canReveal, &k.Name, &k.StoreInput, &k.StoreOutput, &k.PricedOnly, &k.RoutingMode, &k.UpstreamKeyIDs, &k.RoutingStartedAt, &k.PromptCacheMode, &k.PromptCacheTTL, &keyEnabled, &userEnabled, &expired)
+		digest := hash(token)
+		e := a.DB.QueryRow(r.Context(), `SELECT g.id,g.models,ARRAY(SELECT x::text FROM unnest(g.cidrs) x),
+ g.token_hash=$1 AND g.secret IS NULL,g.name,g.store_input,g.store_output,u.role='user',
+ g.routing_mode,g.upstream_key_ids,g.routing_started_at,g.prompt_cache_mode,g.prompt_cache_ttl,g.enabled,u.enabled,
+ coalesce(g.expires_at<=now(),false) OR (g.token_hash<>$1 AND g.previous_expires_at<=now())
+ FROM gateway_keys g JOIN users u ON u.id=g.user_id
+ WHERE (g.token_hash=$1 OR g.previous_token_hash=$1) AND g.deleted_at IS NULL`, digest).Scan(
+			&k.ID, &k.Models, &cidrs, &needsBackfill, &k.Name, &k.StoreInput, &k.StoreOutput, &k.PricedOnly,
+			&k.RoutingMode, &k.UpstreamKeyIDs, &k.RoutingStartedAt, &k.PromptCacheMode, &k.PromptCacheTTL, &keyEnabled, &userEnabled, &expired)
 		if e != nil {
 			if errors.Is(e, pgx.ErrNoRows) {
 				a.logAnomalousRequest(w, r, "", token, 401, "invalid_api_key", start)
@@ -307,10 +315,10 @@ func (a *App) gatewayAuth(next http.Handler) http.Handler {
 		}
 		k.IP = ip
 		// Upgrade legacy hash-only keys after authentication and IP validation.
-		if !canReveal {
+		if needsBackfill {
 			secret, err := seal(a.Config.MasterKey, token)
 			if err == nil {
-				_, _ = a.DB.Exec(r.Context(), "UPDATE gateway_keys SET secret=$2 WHERE id=$1 AND token_hash=$3 AND secret IS NULL AND deleted_at IS NULL", k.ID, secret, hash(token))
+				_, _ = a.DB.Exec(r.Context(), "UPDATE gateway_keys SET secret=$2 WHERE id=$1 AND token_hash=$3 AND secret IS NULL AND deleted_at IS NULL", k.ID, secret, digest)
 			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), keyContext, k)))

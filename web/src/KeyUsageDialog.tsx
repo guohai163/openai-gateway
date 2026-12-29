@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Check, Copy, Eye, EyeOff, X } from "lucide-react";
+import { formatDateTime as date } from "./date-time.mjs";
+import { isKeyExpired } from "./gateway-key-form.mjs";
 import {
   buildCurlExample,
   exampleModel,
@@ -11,6 +13,10 @@ type Props = {
   keyId: string;
   api: (path: string, options?: RequestInit) => Promise<any>;
   initialKey?: string;
+  rotated?: boolean;
+  expiresAt?: string | null;
+  previousExpiresAt?: string | null;
+  onRegenerated: () => void;
   onClose: () => void;
   t: (key: string) => string;
 };
@@ -20,6 +26,10 @@ export function KeyUsageDialog({
   keyId,
   api,
   initialKey = "",
+  rotated,
+  expiresAt,
+  previousExpiresAt,
+  onRegenerated,
   onClose,
   t,
 }: Props) {
@@ -38,6 +48,7 @@ export function KeyUsageDialog({
   const [keyError, setKeyError] = useState("");
   const [legacy, setLegacy] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const expired = isKeyExpired(expiresAt);
   const id = useId();
   const selected = options.find((option) => option.model === model);
   const commandPreview = selected?.template
@@ -123,7 +134,29 @@ export function KeyUsageDialog({
           </button>
         </div>
         <div className="usage-body">
-          <p>{t("usageIntro")}</p>
+          {expired ? (
+            <p className="key-rotation-hint" role="status">
+              {t("keyExpired")} · {t("key_rotation_required")}
+            </p>
+          ) : (
+            rotated && (
+              <div className="notice" role="status">
+                <div>
+                  <strong>{t("keyRotated")}</strong>
+                  <br />
+                  {t("newKeyExpiry").replace("{date}", date(expiresAt))}
+                  <br />
+                  {previousExpiresAt && !isKeyExpired(previousExpiresAt)
+                    ? t("previousKeyExpiry").replace(
+                        "{date}",
+                        date(previousExpiresAt),
+                      )
+                    : t("previousKeyRevoked")}
+                </div>
+              </div>
+            )
+          )}
+          {!expired && <p>{t("usageIntro")}</p>}
           <div className="usage-fields">
             <label>
               {t("usagePrivateKey")}
@@ -152,6 +185,7 @@ export function KeyUsageDialog({
                 </button>
                 <button
                   type="button"
+                  autoFocus={!!initialKey}
                   disabled={!key.trim()}
                   title={t("copy")}
                   aria-label={t("copy")}
@@ -205,7 +239,7 @@ export function KeyUsageDialog({
                   <button
                     type="button"
                     className="danger-button"
-                    disabled={keyLoading || rotating}
+                    disabled={expired || keyLoading || rotating}
                     onClick={async () => {
                       setRotating(true);
                       setKeyError("");
@@ -217,6 +251,7 @@ export function KeyUsageDialog({
                         setKey(result.key);
                         setVisible(true);
                         setLegacy(false);
+                        onRegenerated();
                       } catch (error) {
                         setKeyError(
                           error instanceof Error
@@ -237,7 +272,6 @@ export function KeyUsageDialog({
               {t("model")}
               <select
                 value={model}
-                autoFocus={!!initialKey}
                 disabled={catalogStatus !== "ready" || !options.length}
                 onChange={(event) => {
                   setModel(event.target.value);

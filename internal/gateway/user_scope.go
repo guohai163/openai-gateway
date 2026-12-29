@@ -19,7 +19,15 @@ func (a *App) userAccess(w http.ResponseWriter, r *http.Request, parts []string)
 		writeError(w, 404, "not_found")
 		return false
 	}
-	if len(parts) > 2 && parts[0] == "gateway_keys" && parts[2] != "spending" && parts[2] != "reveal" && parts[2] != "rotate" && !(parts[2] == "usage_models" && r.Method == http.MethodGet) {
+	if len(parts) > 2 && parts[0] == "gateway_keys" {
+		switch parts[2] {
+		case "spending", "reveal", "rotate", "revoke_previous":
+			return true
+		case "usage_models":
+			if r.Method == http.MethodGet {
+				return true
+			}
+		}
 		writeError(w, 403, "forbidden")
 		return false
 	}

@@ -169,6 +169,8 @@ func (a *App) keyMonthlyScope(resource string, limited bool) string {
 	if resource == "gateway_keys" {
 		column = "gateway_key_id"
 		fields := `id,name,note,prefix,enabled,models,ARRAY(SELECT x::text FROM unnest(cidrs) x) AS cidrs,expires_at,created_at,secret IS NOT NULL AS can_reveal,spend_limits,max_concurrent_requests,
+ CASE WHEN previous_expires_at>now() THEN previous_prefix END AS previous_prefix,
+ CASE WHEN previous_expires_at>now() THEN previous_expires_at END AS previous_expires_at,
  coalesce(max_concurrent_requests,CASE WHEN spend_limits='{}'::jsonb THEN 0 ELSE 1 END) AS effective_max_concurrent_requests,
  (SELECT count(*) FROM gateway_budget_holds h WHERE h.gateway_key_id=gateway_keys.id AND h.active_until>now()) AS active_requests,
  (SELECT max(active_until) FROM gateway_budget_holds h WHERE h.gateway_key_id=gateway_keys.id AND h.active_until>now()) AS budget_hold_until,

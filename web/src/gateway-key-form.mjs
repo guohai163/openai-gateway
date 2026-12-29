@@ -1,4 +1,24 @@
 export const expiryDayOptions = [30, 90, 120];
+export const graceHourOptions = [0, 1, 24, 72, 168];
+
+export function isKeyExpired(expiresAt, now = Date.now()) {
+  return Boolean(expiresAt) && Date.parse(expiresAt) <= now;
+}
+
+export function hasPreviousKey(row, now = Date.now()) {
+  return (
+    Boolean(row.previous_prefix) && Date.parse(row.previous_expires_at) > now
+  );
+}
+
+export function rotationInput(row, days, hours) {
+  return {
+    current_prefix: row.prefix,
+    expires_in_days: days,
+    // Only the server clock determines whether an overlap is still possible.
+    grace_hours: hours,
+  };
+}
 
 export function parseConcurrencyInput(value) {
   const text = String(value ?? "").trim();

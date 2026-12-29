@@ -27,9 +27,16 @@ import {
 import { messages, resolveLanguage } from "./i18n.mjs";
 import { formatDateTime as date } from "./date-time.mjs";
 import { ModelMultiSelect } from "./ModelMultiSelect";
+import { KeyRotationDialog } from "./KeyRotationDialog";
 import { KeyUsageDialog } from "./KeyUsageDialog";
 import { IPAllowlistField } from "./IPAllowlistField";
-import { expiryDayOptions, fetchAllModels, parseConcurrencyInput } from "./gateway-key-form.mjs";
+import {
+  expiryDayOptions,
+  fetchAllModels,
+  hasPreviousKey,
+  isKeyExpired,
+  parseConcurrencyInput,
+} from "./gateway-key-form.mjs";
 import {
   readThemePreference,
   resolveTheme,
@@ -162,6 +169,7 @@ function App() {
     [catalog, setCatalog] = useState<Row | null>(null),
     [upstreamTest, setUpstreamTest] = useState<Row | null>(null),
     [usage, setUsage] = useState<Row | null>(null),
+    [rotation, setRotation] = useState<{ row: Row; revoke: boolean } | null>(null),
     [deleteTarget, setDeleteTarget] = useState<Row | null>(null),
     [newKeyInfo, setNewKeyInfo] = useState<Row | null>(null),
     [secret, setSecret] = useState(""),
@@ -206,6 +214,7 @@ function App() {
     setCatalog(null);
     setUpstreamTest(null);
     setUsage(null);
+    setRotation(null);
     setDeleteTarget(null);
     setNewKeyInfo(null);
     setSecret("");
@@ -325,6 +334,24 @@ function App() {
       loadGeneration.current++;
     };
   }, [session, page, offset, logFilters]);
+  // Keep the visible actions in sync when a key expires while the page is open.
+  const [keyClock, setKeyClock] = useState(Date.now);
+  useEffect(() => {
+    if (page !== "gateway_keys") return;
+    const now = Date.now();
+    const next = Math.min(
+      ...data
+        .flatMap((row) => [row.expires_at, row.previous_expires_at])
+        .map(Date.parse)
+        .filter((time) => time > now)
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      () => setKeyClock(Date.now()),
+      Math.min(next - now, 86400000)
+    );
+    return () => window.clearTimeout(timer);
+  }, [page, data, keyClock]);
   liveLogLoad.current = () => load(true);
   useEffect(() => {
     if (!session || page !== "logs" || !logAutoRefresh) return;
@@ -379,6 +406,46 @@ function App() {
       setNotice(page === "upstream_keys" ? "successful" : "keyDeleted");
       await load();
     } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmRotation(input: object) {
+    if (!rotation || busy) return;
+    const { row, revoke } = rotation;
+    const generation = sessionGeneration.current;
+    setBusy(true);
+    setError("");
+    try {
+      const action = revoke ? "revoke_previous" : "rotate";
+      const result = await api(
+        `gateway_keys/${encodeURIComponent(row.id)}/${action}`,
+        { method: "POST", body: JSON.stringify(input) }
+      );
+      if (generation !== sessionGeneration.current) return;
+      setRotation(null);
+      setKeyCopied(null);
+      if (revoke) setNotice("previousKeyRevoked");
+      else
+        setUsage({
+          id: row.id,
+          name: row.name,
+          initialKey: result.key,
+          expires_at: result.expires_at,
+          previous_expires_at: result.previous_expires_at,
+          rotated: true,
+        });
+      await load();
+    } catch (error) {
+      if (generation !== sessionGeneration.current) return;
+      if (
+        error instanceof Error &&
+        ["key_changed", "key_rotation_in_progress", "not_found", "network_error"].includes(error.message)
+      ) {
+        setRotation(null);
+        void load(true);
+      }
       fail(error);
     } finally {
       setBusy(false);
@@ -570,16 +637,14 @@ function App() {
     ["account", <KeyRound size={18} />],
   ];
   const canAdd = ["upstream_keys", "gateway_keys"].includes(page);
-  const status = (r: Row) =>
-    !r.enabled
-      ? "disabled"
-      : r.invalid
-        ? "invalid"
-        : r.quota_blocked
-          ? "blocked"
-          : page === "upstream_keys" && !r.model_synced_at
-            ? "pending"
-            : "active";
+  const status = (r: Row) => {
+    if (!r.enabled) return "disabled";
+    if (page === "gateway_keys" && isKeyExpired(r.expires_at)) return "keyExpired";
+    if (r.invalid) return "invalid";
+    if (r.quota_blocked) return "blocked";
+    if (page === "upstream_keys" && !r.model_synced_at) return "pending";
+    return "active";
+  };
   const columns: Record<string, string[]> = {
     upstream_keys: [
       "name",
@@ -595,6 +660,8 @@ function App() {
     ],
     gateway_keys: [
       "name",
+      "expires_at",
+      "status",
       "note",
       ...(isAdmin ? ["owner_email"] : []),
       "month_cost",
@@ -603,8 +670,6 @@ function App() {
       "models",
       "cidrs",
       ...(isAdmin ? ["keyRouting"] : []),
-      "status",
-      "expires_at",
     ],
     logs: logColumns.columns,
     audit: ["created_at", "action", "resource", "resource_id"],
@@ -722,6 +787,12 @@ function App() {
               </button>
             )}
           </div>
+          {page === "gateway_keys" && hasPreviousKey(r) && (
+            <small className="previous-key">
+              {t("previousKey")} · {r.previous_prefix}…<br />
+              {t("expires_at")} {date(r.previous_expires_at)}
+            </small>
+          )}
         </div>
       );
     return v || "—";
@@ -1150,6 +1221,17 @@ function App() {
                                       >
                                         {t("keyAndUsage")}
                                       </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy || loading}
+                                        onClick={() => {
+                                          setNotice("");
+                                          setError("");
+                                          setRotation({ row: r, revoke: hasPreviousKey(r) });
+                                        }}
+                                      >
+                                        {t(hasPreviousKey(r) ? "revokePreviousKey" : "rotateKey")}
+                                      </button>
                                     </>
                                   )}
                                   {(page === "upstream_keys" || page === "gateway_keys") && (
@@ -1381,32 +1463,24 @@ function App() {
                       request={api}
                       t={t}
                     />
-                    <label>
-                      {t("expires_in_days")}
-                      <select
-                        name="expires_in_days"
-                        required={!modal.id}
-                        defaultValue={modal.id ? "" : "30"}
-                      >
-                        {modal.id && (
-                          <option value="">{t("keepExpiry")}</option>
-                        )}
-                        {expiryDayOptions.map((days) => (
-                          <option key={days} value={days}>
-                            {t("expiryDays").replace("{days}", String(days))}
-                          </option>
-                        ))}
-                      </select>
-                      <small>{t("expiresHint")}</small>
-                      {modal.id && (
-                        <small>
-                          {t("expires_at")}:{" "}
-                          {modal.expires_at
-                            ? date(modal.expires_at)
-                            : t("never")}
-                        </small>
-                      )}
-                    </label>
+                    {modal.id ? (
+                      <div className="key-expiry">
+                        {t("expires_at")} {modal.expires_at ? date(modal.expires_at) : t("never")}
+                        <small>{t("key_rotation_required")}</small>
+                      </div>
+                    ) : (
+                      <label>
+                        {t("expires_in_days")}
+                        <select name="expires_in_days" required defaultValue="30">
+                          {expiryDayOptions.map((days) => (
+                            <option key={days} value={days}>
+                              {t("expiryDays").replace("{days}", String(days))}
+                            </option>
+                          ))}
+                        </select>
+                        <small>{t("expiresHint")}</small>
+                      </label>
+                    )}
                   </>
                 )}
                 <label>
@@ -1576,6 +1650,20 @@ function App() {
           </section>
         </div>
       )}
+      {rotation && (
+        <KeyRotationDialog
+          row={rotation.row}
+          revoke={rotation.revoke}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            setError("");
+            setRotation(null);
+          }}
+          onConfirm={confirmRotation}
+          t={t}
+        />
+      )}
       {usage && (
         <KeyUsageDialog
           key={usage.id}
@@ -1583,6 +1671,10 @@ function App() {
           keyId={usage.id}
           api={api}
           initialKey={usage.initialKey}
+          expiresAt={usage.expires_at}
+          previousExpiresAt={usage.previous_expires_at}
+          rotated={usage.rotated}
+          onRegenerated={() => void load()}
           onClose={() => setUsage(null)}
           t={t}
         />

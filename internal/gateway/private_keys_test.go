@@ -55,13 +55,12 @@ func TestPrivateKeyNamesAndValidityPeriods(t *testing.T) {
 				t.Fatal("editing another field changed the expiry", err)
 			}
 			renewalDays := 120
-			start = time.Now().UTC()
 			w = savePrivateKey(a, created.ID, resourceInput{ExpiresInDays: &renewalDays})
-			if w.Code != 200 {
-				t.Fatal(w.Code, w.Body.String())
+			if w.Code != 400 || !strings.Contains(w.Body.String(), "key_rotation_required") {
+				t.Fatal("renewal without a new credential was accepted", w.Code, w.Body.String())
 			}
-			if err := a.DB.QueryRow(ctx, "SELECT expires_at FROM gateway_keys WHERE id=$1", created.ID).Scan(&expiry); err != nil || expiry.Before(start.Add(120*24*time.Hour-time.Second)) {
-				t.Fatal("renewal did not use the current time", err, expiry)
+			if err := a.DB.QueryRow(ctx, "SELECT expires_at FROM gateway_keys WHERE id=$1", created.ID).Scan(&unchanged); err != nil || !unchanged.Equal(expiry) {
+				t.Fatal("rejected renewal changed the expiry", err)
 			}
 		})
 	}
