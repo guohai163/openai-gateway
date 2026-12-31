@@ -6,7 +6,7 @@
 
 ![AI Gateway project icon](web/public/openai-icon.png)
 
-最新版本：[v1.34.0](https://github.com/guohai163/openai-gateway/releases/tag/v1.34.0) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.34.0`。
+最新版本：[v1.34.1](https://github.com/guohai163/openai-gateway/releases/tag/v1.34.1) · [更新与升级说明](CHANGELOG.md)。固定版本部署可将 `.env` 中的 `GATEWAY_IMAGE` 设为 `ghcr.io/guohai163/openai-gateway:1.34.1`。
 
 Go + PostgreSQL 实现的 OpenAI 兼容私有网关，带中英文管理后台。客户端只接触网关私有 Key；上游可选择 OpenAI 官方或阿里云百炼。
 
@@ -370,7 +370,9 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 
 ## 模型定价
 
-管理菜单中的“模型定价”页面可选择 OpenAI 或阿里云百炼，并点击“同步官方价格”随时更新。OpenAI 从 [官方价格页的 Markdown](https://developers.openai.com/api/docs/pricing.md) 读取 **Standard 文本、向量和图像 Token**价格，无须提供 Admin Key。百炼使用官方[查询模型列表 API](https://help.aliyun.com/zh/model-studio/list-models) `GET /api/v1/models`，后端使用已保存、启用且未失效的百炼上游 API Key 分页获取 `output.models[].prices`；不会发送推理请求，密钥不会返回浏览器。
+管理菜单中的“模型定价”页面可选择 OpenAI、阿里云百炼或 Google Gemini，点击“同步官方价格”随时更新。OpenAI 从 [官方价格页的 Markdown](https://developers.openai.com/api/docs/pricing.md) 读取 **Standard 文本、向量和图像 Token**价格，无须提供 Admin Key。百炼使用官方[查询模型列表 API](https://help.aliyun.com/zh/model-studio/list-models) `GET /api/v1/models`，后端使用已保存、启用且未失效的百炼上游 API Key 分页获取 `output.models[].prices`，密钥不会返回浏览器。
+
+Gemini 从 [Google 官方价格页](https://aistudio.google.com/docs/pricing) 同步标准付费 Token 价格（美元 / 百万 Token）。[原 Helium 模型文档](https://aistudio.google.com/docs/models/gemini-4-helium)已重定向到 [Gemini Helium](https://aistudio.google.com/docs/models/gemini-helium)，因此在官方未单独列价时，`gemini-4-helium` 使用 `gemini-helium` 的报价。其他模型仍按精确 ID 匹配。同步后，历史缺价的成功请求若用量和缓存信息完整、档位为标准且模型有统一单价，调用记录会显示“按现价估算”。参考金额随同步后的价格变化，不会写入历史费用、消费统计或预算。
 
 - PostgreSQL 的 `model_pricing` 表以 `(platform, model)` 为联合主键，同名模型在不同平台的价格独立。普通用户可选择具有完整有效定价的 OpenAI 或百炼模型，实际路由仍按上游平台匹配价格。百炼模型是否可调用取决于 API Key 权限及模型支持的协议。
 - 金额使用 `NUMERIC(24,10)`。OpenAI 为 USD / 百万 Token；当前百炼接入限定北京公共入口，按该地区 CNY / 百万 Token 原价保存，不隐含换汇。调用快照保留币种；月消费、模型统计和费用趋势按币种分别汇总，人民币和美元不会相加。图片模型在 `modality_prices` 中分别保存 `text` 和 `image` 的十进制单价，文本与图像费率互不替代，图片输出使用图像单价；非按张收费。分别保存输入、输出、缓存输入，以及长上下文输入、输出和缓存输入单价；向量模型没有输出计费时显示“不适用”。
@@ -381,7 +383,7 @@ Responses ID 只能由创建它的私有 Key 使用；后续轮次与资源操�
 - 百炼完整原始报价保存在 `source_prices`，页面可展开查看所有档位和原始计价单位。当前费用估算支持明确的默认 Token 单价或两个连续输入区间；三档及以上、思考模式差异、按张/分钟等报价保留供查看，但不会按基础 Token 单价估算，普通用户仍受完整有效定价限制。缓存价仅在 API 明确返回时写入，不自行套用折扣；Batch、Flex、Fast 等价格也不会混入 Standard 估算。不会对私有 Key 执行收费或扣减。
 - 百炼普通调用分别使用 `input_token`、`output_token` 和隐式缓存 `input_token_cache`；同组的 Batch、显式缓存创建/读取报价保留展示，不会导致普通价格失效。支持 `输入<=256k`、`256k<输入<=1m` 等中文区间。显式缓存用量单独标记为暂不支持估算，避免误套隐式缓存单价。从 `v1.14.2` 起，启动时自动用当前解析器检查已保存、仍有效且标记为规则未知的百炼原始报价；能够完整识别的记录自动恢复计费，无须再次同步。此操作不访问上游，不改变官方同步时间；报价失效、缺少原始报价或仍有无法确认的规则时保留原状态，需要手动同步或核实。修复适用于后续请求，历史未知费用保持原始快照，不会按新价格自动重算。
 
-管理接口：`GET /<ADMIN_PATH_PREFIX>/admin/api/pricing?platform=bailian&q=模型ID&missing=true&limit=100&offset=0`；`POST /<ADMIN_PATH_PREFIX>/admin/api/pricing/sync?platform=bailian`。`platform` 支持 `openai`（默认）和 `bailian`。均需管理员会话，手动同步还需 CSRF Token；平台同步记录保存在 `model_pricing_sync` 表。升级自动执行 `014_bailian_pricing.sql`，为旧库增加 CNY 和原始报价字段；保留原数据库卷和 `MASTER_KEY`。
+管理接口包括 `GET /<ADMIN_PATH_PREFIX>/admin/api/pricing?platform=bailian&q=模型ID&missing=true&limit=100&offset=0` 和 `POST /<ADMIN_PATH_PREFIX>/admin/api/pricing/sync?platform=bailian`。`platform` 支持 `openai`（默认）、`bailian` 和 `gemini`。均需管理员会话，手动同步还需 CSRF Token。平台同步记录保存在 `model_pricing_sync` 表。升级自动执行 `014_bailian_pricing.sql`，为旧库增加 CNY 和原始报价字段。请保留原数据库卷和 `MASTER_KEY`。
 
 本次迁移 `007_model_pricing.sql` 自动创建定价表并为已有模型建立待定价记录；网关项目管理接口和菜单已移除，旧项目资料归档为 `archived_gateway_projects`，上游请求完全使用密钥自身范围。历史迁移文件仍保留，保证从早期版本升级可重放迁移。升级保持原数据卷和 `MASTER_KEY`，无须重新导入密钥。
 

@@ -192,7 +192,10 @@ func estimateRequest(ctx context.Context, tx pgx.Tx, platform, model string, usa
 	if platform == "bailian" {
 		p.Currency = "CNY"
 	}
-	err := tx.QueryRow(ctx, `SELECT currency,price_unit,input_price::text,output_price::text,cached_input_price::text,output_applicable,long_context_policy,long_context_threshold,long_input_price::text,long_output_price::text,long_cached_input_price::text,source_current,synced_at,cache_write_30m_price::text,cache_write_12h_price::text,long_cache_write_30m_price::text,long_cache_write_12h_price::text,source_url,modality_prices FROM model_pricing WHERE platform=$1 AND model=$2`, platform, model).Scan(&p.Currency, &p.PriceUnit, &p.Input, &p.Output, &p.Cached, &p.OutputApplicable, &p.LongPolicy, &p.Threshold, &p.LongInput, &p.LongOutput, &p.LongCached, &current, &syncedAt, &p.Write30m, &p.Write12h, &p.LongWrite30m, &p.LongWrite12h, &sourceURL, &p.ModalityPrices)
+	var uniformGeminiRates bool
+	err := tx.QueryRow(ctx, `SELECT currency,price_unit,input_price::text,output_price::text,cached_input_price::text,output_applicable,long_context_policy,long_context_threshold,long_input_price::text,long_output_price::text,long_cached_input_price::text,source_current,synced_at,cache_write_30m_price::text,cache_write_12h_price::text,long_cache_write_30m_price::text,long_cache_write_12h_price::text,source_url,modality_prices,
+		platform='gemini' AND source_prices @> '[{"text_only":false}]'::jsonb
+		FROM model_pricing WHERE platform=$1 AND model=$2`, platform, model).Scan(&p.Currency, &p.PriceUnit, &p.Input, &p.Output, &p.Cached, &p.OutputApplicable, &p.LongPolicy, &p.Threshold, &p.LongInput, &p.LongOutput, &p.LongCached, &current, &syncedAt, &p.Write30m, &p.Write12h, &p.LongWrite30m, &p.LongWrite12h, &sourceURL, &p.ModalityPrices, &uniformGeminiRates)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return costEstimate{}, err
 	}
@@ -201,6 +204,10 @@ func estimateRequest(ctx context.Context, tx pgx.Tx, platform, model string, usa
 	}
 	if usage.ServiceTier != "" {
 		tier = usage.ServiceTier
+	}
+	if uniformGeminiRates {
+		// These token rates apply across modalities, unlike text-only rates.
+		usage.NonText = false
 	}
 	c := estimatePlatformTokens(platform, p, current, usage, tier)
 	c.Snapshot["platform"], c.Snapshot["synced_at"], c.Snapshot["source_url"] = platform, syncedAt, sourceURL

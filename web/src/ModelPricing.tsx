@@ -309,6 +309,9 @@ export function ModelPricing({ api, t, locale, onUnauthorized }: Props) {
                     </div>
                     <div className="pricing-model-meta">
                       <PlatformIdentity platform={row.platform} t={t} />
+                      {row.platform === "gemini" && row.source_prices?.[0]?.text_only && (
+                        <span>{t("geminiTextRates")}</span>
+                      )}
                       <span>
                         {t("inModelCatalog")}:{" "}
                         {t(row.in_catalog ? "yes" : "no")}

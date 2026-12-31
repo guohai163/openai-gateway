@@ -28,5 +28,20 @@ func geminiUsage(v map[string]any) Usage {
 		usage.CachedKnown = true
 	}
 	usage.ServiceTier, _ = metadata["serviceTier"].(string)
+	usage.ServiceTier = strings.ToLower(usage.ServiceTier)
+	if usage.ServiceTier == "unspecified" {
+		usage.ServiceTier = "standard"
+	}
+	usage.Model, _ = v["modelVersion"].(string)
+	for _, key := range []string{"promptTokensDetails", "cacheTokensDetails", "candidatesTokensDetails"} {
+		details, _ := metadata[key].([]any)
+		for _, raw := range details {
+			part, _ := raw.(map[string]any)
+			modality, _ := part["modality"].(string)
+			if count, _ := tokenNumber(part["tokenCount"]); count > 0 && !strings.EqualFold(modality, "text") {
+				usage.NonText = true
+			}
+		}
+	}
 	return usage
 }

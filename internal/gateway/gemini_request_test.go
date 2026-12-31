@@ -30,3 +30,18 @@ func TestGeminiNativeRequest(t *testing.T) {
 		t.Fatal("unexpected Gemini upstream URL or authentication header")
 	}
 }
+
+func TestGeminiUsageServiceTier(t *testing.T) {
+	for tier, want := range map[string]string{"": "", "unspecified": "standard", "STANDARD": "standard", "flex": "flex", "PRIORITY": "priority"} {
+		u := geminiUsage(map[string]any{
+			"modelVersion": "gemini-helium",
+			"usageMetadata": map[string]any{
+				"serviceTier": tier, "promptTokenCount": float64(4899),
+				"candidatesTokenCount": float64(7894), "thoughtsTokenCount": float64(1000),
+			},
+		})
+		if u.ServiceTier != want || u.Model != "gemini-helium" || u.Output != 8894 || !u.CachedKnown || u.Cached != 0 {
+			t.Fatalf("unexpected usage for tier %q: %+v", tier, u)
+		}
+	}
+}

@@ -75,6 +75,33 @@ func logFilterWhere(values url.Values, userID string, scoped bool) (string, []an
 	return strings.Join(conditions, " AND "), args, nil
 }
 
+// Only the visible page gets a reference amount. Keep the original snapshot
+// and costs untouched so budgets and usage reports never use today's prices.
+// This covers flat Standard Gemini rates with known input, output and cache.
+const geminiLogEstimate = `CASE WHEN t.platform='gemini' AND t.status BETWEEN 200 AND 299
+	AND t.pricing_status='unknown' AND t.total_cost IS NULL AND t.usage_accounting='recorded'
+	AND t.usage_known AND t.cached_tokens_known AND t.cache_write_tokens=0
+	AND t.cached_tokens BETWEEN 0 AND t.input_tokens AND t.output_tokens>=0
+	AND t.pricing_snapshot->'reasons' ? 'price_missing_or_stale'
+	AND t.pricing_snapshot->'reasons' <@ '["price_missing_or_stale","long_context_unknown","unsupported_service_tier"]'::jsonb
+	AND lower(t.pricing_snapshot->>'service_tier') IN ('','default','standard','unspecified')
+	THEN coalesce((
+		SELECT jsonb_build_object('current_price_estimate',jsonb_build_object(
+			'input_price',p.input_price::text,'output_price',p.output_price::text,
+			'cached_input_price',p.cached_input_price::text,'cached_input_cost',c.cached::text,
+			'input_cost',(c.uncached+c.cached)::text,'output_cost',c.output_amount::text,
+			'total_cost',(c.uncached+c.cached+c.output_amount)::text))
+		FROM model_pricing p CROSS JOIN LATERAL (SELECT
+			(t.input_tokens-t.cached_tokens)*p.input_price*0.000001 AS uncached,
+			t.cached_tokens*coalesce(p.cached_input_price,0)*0.000001 AS cached,
+			t.output_tokens*p.output_price*0.000001 AS output_amount) c
+		WHERE p.platform=t.platform AND p.model=t.model AND p.source_current
+			AND p.currency='USD' AND p.long_context_policy='none' AND p.modality_prices='{}'::jsonb
+			AND p.source_prices @> '[{"text_only":false}]'::jsonb
+			AND p.input_price IS NOT NULL AND p.output_price IS NOT NULL
+			AND (t.cached_tokens=0 OR p.cached_input_price IS NOT NULL)
+	),'{}'::jsonb) ELSE '{}'::jsonb END`
+
 func (a *App) listRequestLogs(w http.ResponseWriter, r *http.Request, limit, offset int) {
 	scoped := ordinary(r)
 	where, args, err := logFilterWhere(r.URL.Query(), actor(r).ID, scoped)
@@ -110,6 +137,7 @@ func (a *App) listRequestLogs(w http.ResponseWriter, r *http.Request, limit, off
 	if scoped {
 		projection += "-'owner_id'"
 	}
+	projection += " || " + geminiLogEstimate
 	query := fmt.Sprintf(`WITH visible AS NOT MATERIALIZED (SELECT %s FROM request_logs l LEFT JOIN gateway_keys g ON g.id=l.gateway_key_id%s WHERE %s),
 		filtered AS NOT MATERIALIZED (SELECT * FROM visible WHERE %s)
 		SELECT json_build_object('data',coalesce((SELECT json_agg(%s) FROM (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT $%d OFFSET $%d) t),'[]'::json),

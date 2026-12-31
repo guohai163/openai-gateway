@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.34.1 - 2026-12-31
+
+### Fixed
+
+- 修复 Google Gemini 官方定价页面改用 HTML 表格后同步失败的问题。保留旧格式和分日期报价支持，识别明确的长上下文分档，排除 Batch、Flex、Priority 和缓存存储费。
+- `gemini-4-helium` 可使用 Google [Helium 标准单价](https://aistudio.google.com/docs/pricing#gemini-helium)。价格页同时列出 `gemini-helium` 和 `gemini-4-helium`，有独立报价时各自使用对应单价。修复 Gemini 默认服务档位可能导致费用未知的问题。
+- 同步后，调用记录中原先缺价、用量完整且当前有统一标准单价的 Gemini 请求会显示「按现价估算」。参考金额不改写历史快照，也不计入消费统计或密钥额度。
+
+### Upgrade
+
+- 更新镜像后，进入「模型定价」，选择「Google Gemini」并点击「同步官方价格」。无需新增配置或数据库迁移。
+
 ## v1.34.0 - 2026-12-29
 
 ### Added

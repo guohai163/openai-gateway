@@ -66,7 +66,15 @@ export function RequestTokens({ row, locale, t }: Props) {
 }
 
 export function RequestCost({ row, locale, t }: Props) {
-  const p = row.pricing_snapshot || {};
+  const estimate =
+    row.platform === "gemini" &&
+    row.pricing_status === "unknown" &&
+    row.total_cost == null &&
+    row.current_price_estimate?.total_cost != null
+      ? row.current_price_estimate
+      : null;
+  const costs = estimate ?? row;
+  const p = estimate ?? row.pricing_snapshot ?? {};
   // Older snapshots used one reason for both absent rates and lifetime usage.
   const reasons = (p.reasons || []).map((reason: string) => {
     if (reason !== "cache_write_price_missing" || !(row.cache_write_tokens > 0))
@@ -88,30 +96,42 @@ export function RequestCost({ row, locale, t }: Props) {
     value == null ? t("unknown") : `${money(value, locale, currency)} / 1M`;
   const fmt = (value: unknown) =>
     value == null ? t("unknown") : money(value, locale, currency);
+  const statusLabel =
+    row.pricing_status === "duplicate"
+      ? "usage_duplicate"
+      : row.pricing_status === "partial"
+        ? "partialEstimate"
+        : row.pricing_status === "estimated"
+          ? "estimatedCost"
+          : "costUnavailable";
   return (
     <div className="request-cost-cell">
       <details>
         <summary>
           <span
-            className={row.total_cost != null ? "cost-total" : "cost-unknown"}
+            className={costs.total_cost != null ? "cost-total" : "cost-unknown"}
           >
-            {fmt(row.total_cost)}
+            {estimate && "≈ "}
+            {fmt(costs.total_cost)}
           </span>
           <Info size={14} />
         </summary>
         <div className="cost-breakdown">
           <strong>{t("tokenCostEstimate")}</strong>
+          {estimate && (
+            <small className="cost-note">{t("currentPriceEstimateHint")}</small>
+          )}
           <span>
             {t("input_tokens")}
-            <b>{fmt(row.input_cost)}</b>
+            <b>{fmt(costs.input_cost)}</b>
           </span>
           <span>
             {t("output_tokens")}
-            <b>{fmt(row.output_cost)}</b>
+            <b>{fmt(costs.output_cost)}</b>
           </span>
           <span>
             {t("cachedInputIncluded")}
-            <b>{fmt(row.cached_input_cost)}</b>
+            <b>{fmt(costs.cached_input_cost)}</b>
           </span>
           {row.cache_write_tokens > 0 && (
             <span>
@@ -201,23 +221,19 @@ export function RequestCost({ row, locale, t }: Props) {
               {t(reason)}
             </small>
           ))}
-          <small>{t("costEstimateHint")}</small>
+          {!estimate && <small>{t("costEstimateHint")}</small>}
         </div>
       </details>
       <span className="cost-line">
-        <span className="token-input">↓</span> {fmt(row.input_cost)}{" "}
-        <span className="token-output">↑</span> {fmt(row.output_cost)}
+        <span className="token-input">↓</span> {fmt(costs.input_cost)}{" "}
+        <span className="token-output">↑</span> {fmt(costs.output_cost)}
       </span>
       <small className="cost-label">
-        {t(
-          row.pricing_status === "duplicate"
-            ? "usage_duplicate"
-            : row.pricing_status === "partial"
-              ? "partialEstimate"
-              : row.pricing_status === "estimated"
-                ? "estimatedCost"
-                : "costUnavailable",
-        ).replace("{currency}", currency)}
+        {estimate ? (
+          <strong>{t("currentPriceEstimate")}</strong>
+        ) : (
+          t(statusLabel).replace("{currency}", currency)
+        )}
       </small>
     </div>
   );
