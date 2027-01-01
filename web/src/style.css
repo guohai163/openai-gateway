@@ -1837,6 +1837,14 @@ dialog.key-rotation-modal {
   color: var(--muted);
   font-size: 12px;
 }
+.usage-music-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
 .usage-code {
   margin: 0;
   padding: 16px;

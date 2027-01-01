@@ -699,6 +699,9 @@ export const messages = {
       "The saved key is filled in automatically. Reveal or copy it here; closing the dialog clears it from this view.",
     usageEnvironmentHint:
       "To run the example with an environment variable, set GATEWAY_API_KEY in your terminal first.",
+    usageMusicHint:
+      "curl saves the response to lyria.json. After HTTP 200, use jq and base64 to extract lyria.mp3 in the same directory.",
+    copyAudioCommand: "Copy MP3 extraction command",
     usageCatalogError: "Couldn’t load the models available to this key.",
     usageCatalogRetry: "Try again",
     usageNoModels: "No models are currently available to this key.",
@@ -1466,6 +1469,9 @@ export const messages = {
       "已自动填写保存的密钥，可点击查看或复制，关闭弹层即清除本次展示。",
     usageEnvironmentHint:
       "如需使用环境变量运行示例，请先在终端设置 GATEWAY_API_KEY。",
+    usageMusicHint:
+      "curl 会将响应保存为 lyria.json。收到 HTTP 200 后，在同一目录用 jq 和 base64 提取 lyria.mp3。",
+    copyAudioCommand: "复制 MP3 提取命令",
     usageCatalogError: "加载此密钥的可用模型失败。",
     usageCatalogRetry: "重试",
     usageNoModels: "此密钥当前没有可用模型。",

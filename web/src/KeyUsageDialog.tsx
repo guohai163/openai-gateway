@@ -5,6 +5,7 @@ import { isKeyExpired } from "./gateway-key-form.mjs";
 import {
   buildCurlExample,
   exampleModel,
+  extractLyriaAudio,
   getCurlExampleModels,
 } from "./key-usage.mjs";
 
@@ -60,6 +61,15 @@ export function KeyUsageDialog({
       )
     : "";
   const keyPath = `gateway_keys/${keyId}`;
+
+  async function copy(value: string, target: "key" | "curl" | "audio") {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus(target);
+    } catch {
+      setCopyStatus("error");
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -189,14 +199,7 @@ export function KeyUsageDialog({
                   disabled={!key.trim()}
                   title={t("copy")}
                   aria-label={t("copy")}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(key);
-                      setCopyStatus("key");
-                    } catch {
-                      setCopyStatus("error");
-                    }
-                  }}
+                  onClick={() => copy(key, "key")}
                 >
                   <Copy size={17} />
                 </button>
@@ -313,12 +316,34 @@ export function KeyUsageDialog({
               <code>{commandPreview}</code>
             </pre>
           )}
+          {selected?.template === "geminiMusic" && (
+            <>
+              <p className="usage-music-hint">
+                {t("usageMusicHint")}
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => copy(extractLyriaAudio, "audio")}
+                >
+                  {copyStatus === "audio" ? (
+                    <Check size={15} />
+                  ) : (
+                    <Copy size={15} />
+                  )}
+                  {t(copyStatus === "audio" ? "copied" : "copyAudioCommand")}
+                </button>
+              </p>
+              <pre className="usage-code">
+                <code>{extractLyriaAudio}</code>
+              </pre>
+            </>
+          )}
           {copyStatus === "error" && (
             <p className="error-hint" role="alert">
               {t("copyCommandFailed")}
             </p>
           )}
-          {["success", "key"].includes(copyStatus) && (
+          {["curl", "key", "audio"].includes(copyStatus) && (
             <p className="usage-copy-status" role="status">
               {t("copied")}
             </p>
@@ -332,29 +357,21 @@ export function KeyUsageDialog({
             type="button"
             className="primary"
             disabled={catalogStatus !== "ready" || !selected?.template}
-            onClick={async () => {
+            onClick={() => {
               if (!selected?.template) return;
-              try {
-                await navigator.clipboard.writeText(
-                  buildCurlExample(
-                    location.origin,
-                    selected.model,
-                    key,
-                    selected.template,
-                  ),
-                );
-                setCopyStatus("success");
-              } catch {
-                setCopyStatus("error");
-              }
+              return copy(
+                buildCurlExample(
+                  location.origin,
+                  selected.model,
+                  key,
+                  selected.template,
+                ),
+                "curl",
+              );
             }}
           >
-            {copyStatus === "success" ? (
-              <Check size={16} />
-            ) : (
-              <Copy size={16} />
-            )}
-            {t(copyStatus === "success" ? "copied" : "copyCommand")}
+            {copyStatus === "curl" ? <Check size={16} /> : <Copy size={16} />}
+            {t(copyStatus === "curl" ? "copied" : "copyCommand")}
           </button>
         </div>
       </section>

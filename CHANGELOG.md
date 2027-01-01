@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.35.0 - 2027-01-02
+
+### Added
+
+- 在「密钥与用法」中选择 `models/lyria-4` 等支持 `generateContent` 的 Lyria 模型后，可复制音乐生成的 curl 示例。运行命令后，终端显示 HTTP 状态码，响应保存在 `lyria.json`。
+- 新增「复制 MP3 提取命令」。在同一目录运行该命令，即可用 `jq` 和 `base64` 将音频保存为 `lyria.mp3`。响应中没有音频时，命令会报错并保留已有文件。
+
 ## v1.34.1 - 2026-12-31
 
 ### Fixed

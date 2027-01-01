@@ -1,6 +1,18 @@
 export const exampleModel = "gpt-6-luna";
 
+// Text and audio parts can appear in either order. Only decode an audio part.
+export const extractLyriaAudio = `(
+  audio=$(jq -er 'first(
+    .candidates[0].content.parts[]?.inlineData
+    | select(.mimeType // "" | startswith("audio/"))
+    | .data | select(length > 0)
+  ) // error("No audio in lyria.json")' lyria.json) &&
+    printf '%s' "$audio" | base64 -d > lyria.mp3
+)`;
+
 const imagePrompt = "A watercolor painting of an otter sitting on a cloud";
+const musicPrompt =
+  "Compose a short original instrumental piece with gentle piano, warm bass and brushed drums.";
 const bailianImageModels = new Set([
   "qwen-image-3.0-pro",
   "qwen-image-3.0",
@@ -22,7 +34,7 @@ const openAICompatiblePaths = {
 };
 
 /**
- * @typedef {"responses" | "chat" | "embeddings" | "moderations" | "image" | "gemini" | "geminiImage"} CurlTemplate
+ * @typedef {"responses" | "chat" | "embeddings" | "moderations" | "image" | "gemini" | "geminiImage" | "geminiMusic"} CurlTemplate
  * @typedef {{model: string, platform: string, methods?: string[], capabilities?: string[]}} CatalogModel
  */
 
@@ -32,6 +44,8 @@ function modelTemplate({ model, platform, methods, capabilities }) {
     const id = model.replace(/^models\//, "");
     if (!/^[a-z0-9][a-zA-Z0-9_.-]*$/.test(id)) return null;
     if (methods?.length && !methods.includes("generateContent")) return null;
+    if (/^lyria(?:-|$)/.test(id))
+      return /-realtime(?:-|$)/.test(id) ? null : "geminiMusic";
     if (/^gemini-.*-image(?:-|$)/.test(id)) return "geminiImage";
     if (
       /^gemini-(?:embedding|robotics)(?:-|$)|-(?:tts|live|audio|deep-research|computer-use)(?:-|$)/.test(
@@ -122,7 +136,10 @@ function shellQuote(value) {
 /** @param {string} origin @param {string} model @param {string} key @param {CurlTemplate} template */
 export function buildCurlExample(origin, model, key, template) {
   const id = model.trim();
-  const gemini = template === "gemini" || template === "geminiImage";
+  const gemini =
+    template === "gemini" ||
+    template === "geminiImage" ||
+    template === "geminiMusic";
   const path = gemini
     ? `/v1beta/models/${encodeURIComponent(id.replace(/^models\//, ""))}:generateContent`
     : openAICompatiblePaths[template];
@@ -140,8 +157,11 @@ export function buildCurlExample(origin, model, key, template) {
       payload = { model: id, prompt: imagePrompt };
       break;
     case "gemini":
-      payload = { contents: [{ parts: [{ text: "hi" }] }] };
+    case "geminiMusic": {
+      const text = template === "geminiMusic" ? musicPrompt : "hi";
+      payload = { contents: [{ parts: [{ text }] }] };
       break;
+    }
     case "geminiImage":
       payload = {
         contents: [
@@ -162,6 +182,11 @@ export function buildCurlExample(origin, model, key, template) {
     `curl --request POST ${shellQuote(endpoint)} \\`,
     `  --header ${authorization} \\`,
     "  --header 'Content-Type: application/json' \\",
+    ...(template === "geminiMusic"
+      ? [
+          "  --max-time 300 --output lyria.json --write-out 'HTTP %{http_code}\\n' \\",
+        ]
+      : []),
     `  --data-raw ${shellQuote(body)}`,
   ].join("\n");
 }

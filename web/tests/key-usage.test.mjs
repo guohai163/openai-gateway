@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildCurlExample,
   exampleModel,
+  extractLyriaAudio,
   getCurlExampleModels,
 } from "../src/key-usage.mjs";
 
@@ -151,12 +155,80 @@ test("catalog model type chooses the endpoint, auth header and minimal payload",
   }
 });
 
+test("Lyria uses the music prompt and saves the Gemini response for decoding", () => {
+  const options = getCurlExampleModels([
+    { model: "models/lyria-4", platform: "gemini" },
+    { model: "lyria-4", platform: "gemini", methods: ["generateContent"] },
+    { model: "lyria-3.5", platform: "gemini", methods: ["generateContent"] },
+    { model: "models/lyria-3-clip-preview", platform: "gemini" },
+  ]);
+  assert.deepEqual(
+    options.map(({ model }) => model),
+    ["models/lyria-4", "models/lyria-3.5", "models/lyria-3-clip-preview"],
+  );
+  for (const { model, template } of options) {
+    assert.equal(template, "geminiMusic");
+    for (const key of ["", "gk-ai-music"]) {
+      const args = curlArguments(
+        buildCurlExample("https://gateway.example/", model, key, template),
+      );
+      assert.ok(
+        args.includes(
+          `https://gateway.example/v1beta/${model}:generateContent`,
+        ),
+      );
+      assert.ok(
+        args.includes(
+          `X-Goog-Api-Key: ${key || "gk-ai-test-from-environment"}`,
+        ),
+      );
+      assert.equal(args[args.indexOf("--output") + 1], "lyria.json");
+      const payload = JSON.parse(args[args.indexOf("--data-raw") + 1]);
+      assert.match(payload.contents[0].parts[0].text, /instrumental/i);
+      assert.equal(payload.model, undefined);
+    }
+  }
+});
+
+test("Lyria extraction skips non-audio parts and preserves the file when audio is absent", (t) => {
+  if (spawnSync("sh", ["-c", "command -v jq && command -v base64"]).status)
+    return t.skip("MP3 extraction requires jq and base64");
+
+  const cwd = mkdtempSync(join(tmpdir(), "lyria-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const mp3 = join(cwd, "lyria.mp3");
+  function extract(parts) {
+    const response = { candidates: [{ content: { parts } }] };
+    writeFileSync(join(cwd, "lyria.json"), JSON.stringify(response));
+    return spawnSync("sh", ["-c", extractLyriaAudio], {
+      cwd,
+      encoding: "utf8",
+    });
+  }
+  const text = { text: "Song plan" };
+  const image = { inlineData: { mimeType: "image/jpeg", data: "AQ==" } };
+  const bytes = Buffer.from([0xff, 0xfb, 0x00, 0x41]);
+  const audio = {
+    inlineData: { mimeType: "audio/mpeg", data: bytes.toString("base64") },
+  };
+  const success = extract([text, image, audio]);
+  assert.equal(success.status, 0, success.stderr);
+  assert.deepEqual(readFileSync(mp3), bytes);
+  const missing = extract([text, image]);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /No audio/);
+  assert.deepEqual(readFileSync(mp3), bytes);
+});
+
 test("models without a compatible request get no template", () => {
   const options = getCurlExampleModels([
     { model: "gpt-realtime", platform: "openai" },
     { model: "qwen3-vl-embedding", platform: "bailian", capabilities: ["ME"] },
     { model: "wan2.7-image", platform: "bailian", capabilities: ["IG"] },
     { model: "gemini-embedding-001", platform: "gemini" },
+    { model: "models/lyria-realtime-exp", platform: "gemini" },
+    { model: "lyria-4", platform: "gemini", methods: ["predict"] },
+    { model: "lyria-3.5", platform: "openai" },
     {
       model: "gemini-2.5-flash",
       platform: "gemini",
@@ -168,7 +240,7 @@ test("models without a compatible request get no template", () => {
       methods: ["predict"],
     },
   ]);
-  assert.equal(options.length, 6);
+  assert.equal(options.length, 9);
   assert.ok(options.every(({ template }) => template === null));
 });
 
